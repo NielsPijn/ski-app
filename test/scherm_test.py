@@ -114,7 +114,7 @@ with sync_playwright() as p:
         pg.goto(url); done(pg); pg.wait_for_function('navigator.serviceWorker.controller', timeout=30000); return pg
     w = World(); w.status = allopen; s1 = serve(ROOT); url = f'http://127.0.0.1:{s1.server_port}/?nu=2026-12-'; pg = eigen(url + '28T11:00:00%2B01:00', w); s1.shutdown(); s1.server_close(); w.offline = True   # de server is nu echt weg
     pg.goto(url + '29T11:00:00%2B01:00'); pg.wait_for_selector('#nu h1', timeout=15000); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); t = pg.locator('#nu').inner_text()
-    ok(pg.locator('.kaartje').count() == 3 and 'Liftstand van' in t and 'niet van vandaag' in t, 'zonder bereik start de app met de laatste liftstand, en zegt dat die oud is'); ok('nog niet berekend' not in t, 'zon voor morgen, zonder bereik berekend')
+    ok(pg.locator('.kaartje').count() == 3 and 'De liftstand is van vrijdag 09:41' in t, 'zonder bereik start de app met de laatste liftstand, en zegt dat die oud is'); ok('nog niet berekend' not in t, 'zon voor morgen, zonder bereik berekend')
     pg.click('nav [data-tab=kaart]'); pg.wait_for_selector('#map img.leaflet-image-layer', timeout=15000); ok(pg.locator('#map canvas').count() > 0 and not pg.errors, f'kaart werkt offline {pg.errors}')
     # 8. nieuwe versie: de eerste keer nog helemaal oud, de keer daarna helemaal nieuw
     with tempfile.TemporaryDirectory() as d:

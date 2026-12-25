@@ -164,7 +164,7 @@ const needsLift = n => { const P = C.paths(S.net, [n], { st: S.st, allow: S.allo
 let shown = [];
 function renderNu() {
   const el = $('nu'), net = S.net, oud = toen() && draait() && !vers();
-  const extra = !S.now.live ? meld(['De liften zijn nu dicht.', `Ze draaien van 08:30 tot 16:00. Dit is een vooruitblik voor ${dag()} 10:00${toen() ? `, met de liftstand van ${toen()}` : ''}.`], 'maan', 'kalm') : oud ? meld(['De liftstand is niet van vandaag.', `Dit is die van ${toen()}. Let op de borden.`], 'let', 'kalm') : '';
+  const extra = !S.now.live ? meld(['De liften zijn nu dicht.', `Ze draaien van 08:30 tot 16:00. Dit is een vooruitblik voor ${dag()} 10:00${toen() ? `, met de liftstand van ${toen()}` : ''}.`], 'maan', 'kalm') : oud ? meld([`De liftstand is van ${toen()}.`, 'Let op de borden.'], 'let', 'kalm') : '';
   if (!S.loc) {
     const first = net.lifts.map((l, i) => i).filter(i => home().includes(net.lifts[i].s[0]) && net.lifts[i].ty !== 'sleep');
     el.innerHTML = `<svg class="berg" aria-hidden="true"><use href="#i-berg"/></svg><p class="mut">Pistewijs, voor Snow Space Salzburg</p><h1>${VRAAG()}</h1>${extra || '<p>Dan zie je waar je straks heen kunt: welke piste, hoeveel zon en bij welke lift je uitkomt.</p>'}
