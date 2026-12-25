@@ -10,7 +10,7 @@ export const RULES = {
   open: 8 * 60 + 30, close: 16 * 60, pisteClose: 17 * 60,   // bedrijfstijden volgens snow-space.com
   ski: 4.5, skiSlow: 3.2,                                   // m/s, gemiddeld inclusief korte stops
   wait: 2, waitSafe: 6,                                     // min per lift: routes en veilige terugweg
-  warn: 75,                                                 // pas over de terugweg beginnen onder deze speling (min)
+  warn: 30,                                                 // pas over de terugweg beginnen onder deze speling (min)
   schnitzel: 20.5,                                          // euro, gemiddeld op een skihut volgens de Schnitzel-Index 2025/26 van Snowplaza
 };
 
@@ -146,7 +146,7 @@ export function queue(net, i, c, t) {
 
 // ---------- sneeuw (vuistregel) ----------
 export function snow(w, sun, t) {
-  if (!w) return null;
+  if (!w || w.T == null) return null;                                                        // alleen een webcambeeld zegt niets over de sneeuw
   const surf = w.T + 7 * (sun ?? .5) * (1 - .8 * w.cloud);
   if (w.P > .2 && w.T > 1) return { label: 'nat door regen', q: 2 };
   if (surf > 1.5) return { label: 'papperig', q: 4 };

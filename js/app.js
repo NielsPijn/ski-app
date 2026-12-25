@@ -1,6 +1,7 @@
 // Scherm en gegevens. De rekenregels staan in core.js, zon en schaduw in terrain.js.
 import * as C from './core.js';
 import { Terrain, N, frameAt, BOUNDS } from './terrain.js';
+import { Pano } from './pano.js';
 import * as G from './gpx.js';
 
 const $ = id => document.getElementById(id), { hm } = C;
@@ -8,12 +9,13 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() 
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('pw-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('pw-' + k, JSON.stringify(v)); } catch { /* vol of geblokkeerd */ } } };
 const param = new URLSearchParams(location.search);          // ?nu=2026-12-28T12:00:00%2B01:00 om een ander tijdstip te bekijken
 const HOUR = 36e5, FEEDS = ['snow-space-salzburg', 'shuttleberg-flachauwinkl-kleinarl'].map(x => `https://liftradar.eu/json/at/${x}.details.json`), PAST = FEEDS.map(u => u.replace('/json/', '/history/').replace('.details.', '.lifts.'));
+const CAM = 'https://raw.githubusercontent.com/NielsPijn/ski-app/metingen/webcam.json';   // zon en mist volgens de webcam, elke 20 minuten uitgelezen door tools/webcam.py
 const km = m => (m / 1000).toFixed(1).replace('.', ',') + ' km';
 
 const S = {
   net: null, st: null, files: [], stAt: null, wx: null, wxAt: null, sun: {}, terrain: new Terrain(), load: '', loc: null, near: [], fixes: [], gps: 'uit',
   focus: new Set(store.get('focus', [])), allow: store.get('allow', { b: true, r: true, z: true }), base: store.get('base', 'Alpendorf'), done: new Set(store.get('done', [])),
-  own: store.get('own', {}), svc: store.get('svc', {}), lunch: new Set(store.get('lunch', [])), wacht: store.get('wacht', []), run: null, tab: 'nu', more: false, hl: null, err: {}, hist: {},
+  own: store.get('own', {}), svc: store.get('svc', {}), lunch: new Set(store.get('lunch', [])), wacht: store.get('wacht', []), run: null, tab: 'nu', more: false, hl: null, laag: store.get('laag', 'voor'), err: {}, hist: {},
 };
 
 // ---------- tijd ----------
@@ -65,7 +67,28 @@ async function loadWeather(force) {
     S.wx = w.map(x => ({ time: x.hourly.time, T: x.hourly.temperature_2m, P: x.hourly.precipitation, c: x.hourly.cloud_cover, g: x.hourly.wind_gusts_10m })); S.wxAt = Date.now(); store.set('weer', { t: S.wxAt, v: S.wx }); S.err.weer = false;
   } catch { S.err.weer = true; }
 }
+let camTry = 0;
+async function loadCam() {
+  const old = store.get('camera', null); if (old) S.cam = old;
+  if (!S.now.live || Date.now() - camTry < 6e5) return; camTry = Date.now();
+  try { const c = await getJson(CAM); if (Array.isArray(c.reeks)) { S.cam = c.reeks.filter(x => x.weer in CAMW); store.set('camera', S.cam); } } catch { /* geen bereik: dan telt het laatste beeld, tot het een uur oud is */ }
+}
+const CAMW = { zon: .1, half: .5, wolken: .9, mist: 1 }, klok = iso => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso)).split(':'); return p[0] * 60 + +p[1]; };
+function camera() {                                                                          // het laatste webcambeeld telt alleen als het van vandaag is en hooguit een uur oud
+  const x = S.now.live && S.cam?.at(-1); if (!x || new Date(x.beeld).toLocaleDateString('en-CA', { timeZone: 'Europe/Vienna' }) !== S.now.today) return null;
+  const m = klok(x.beeld), oud = S.now.klok - m; return oud >= -5 && oud <= 60 ? { ...x, m } : null;
+}
+// Wat de webcam ziet telt het eerste halfuur helemaal en daarna steeds minder. Wolken of mist boven: dan is er beneden ook geen zon.
+// Hangt er mist in het dal, dan is het onder 1.000 m grijs. Tot waar die mist reikt weten we niet, dus tussen 1.000 en 1.400 m geldt het weerbericht.
+function gezien(ele, min, day) {
+  const x = day === S.now.today && camera(), c = !x ? null : !x.dalmist || ele >= 1400 ? CAMW[x.weer] : ele < 1000 ? 1 : null; if (c == null) return null;
+  return { c, w: Math.max(0, Math.min(1, 1 - (min - x.m - 30) / 90)) };
+}
 function weather(ele, min, day = S.now.day) {
+  const v = voorspeld(ele, min, day), k = gezien(ele, min, day); if (!k || !k.w) return v;
+  return v ? { ...v, cloud: v.cloud + (k.c - v.cloud) * k.w } : k.w > .5 ? { T: null, cloud: k.c } : null;
+}
+function voorspeld(ele, min, day) {
   if (!S.wx) return null;
   const i = S.wx[0].time.indexOf(`${day}T${hm(Math.floor(min / 60) * 60)}`); if (i < 0 || S.wx[0].T[i] == null) return null;
   const E = [900, 1350, 1800], a = ele < 1350 ? 0 : 1, u = Math.max(-.5, Math.min(1.6, (ele - E[a]) / 450)), g = (k, j) => { const p = S.wx[a][k][j] ?? 0, q = S.wx[a + 1][k][j] ?? 0; return p + (q - p) * u; };
@@ -137,7 +160,7 @@ function facts(o, stuck, hurry) {
   if (!stuck && o.slack != null) {
     if (o.slack === -Infinity) r.push(feit('let', `Van daar kom je ${S.any[o.end] < 0 ? "op ski's" : `met alleen ${kleuren(true)}`} niet terug in ${esc(S.base)}${S.any[o.end] < 0 ? dichtDoor(o.end) : ''}`, 1));
     else if (o.slack < 0) r.push(feit('let', `Dan haal je de laatste lift naar ${esc(S.base)} waarschijnlijk niet`, 1));
-    else if (!hurry && o.slack < C.RULES.warn && needsLift(o.end)) r.push(feit('klok', `Daarna uiterlijk om ${hm(S.now.min + o.min + o.slack)} richting ${esc(S.base)}`, 1, 'let'));
+    else if (!hurry && o.slack < C.RULES.warn / 2 && needsLift(o.end)) r.push(feit('klok', `Daarna uiterlijk om ${hm(S.now.min + o.min + o.slack)} richting ${esc(S.base)}`, 1, 'let'));
   }
   return r.join('');
 }
@@ -167,7 +190,7 @@ function renderNu() {
   const extra = !S.now.live ? meld(['De liften zijn nu dicht.', `Ze draaien van 08:30 tot 16:00. Dit is een vooruitblik voor ${dag()} 10:00${toen() ? `, met de liftstand van ${toen()}` : ''}.`], 'maan', 'kalm') : oud ? meld([`De liftstand is van ${toen()}.`, 'Let op de borden.'], 'let', 'kalm') : '';
   if (!S.loc) {
     const first = net.lifts.map((l, i) => i).filter(i => home().includes(net.lifts[i].s[0]) && net.lifts[i].ty !== 'sleep');
-    el.innerHTML = `<svg class="berg" aria-hidden="true"><use href="#i-berg"/></svg><p class="mut">Pistewijs, voor Snow Space Salzburg</p><h1>${VRAAG()}</h1>${extra || '<p>Dan zie je waar je straks heen kunt: welke piste, hoeveel zon en bij welke lift je uitkomt.</p>'}
+    el.innerHTML = `<svg class="berg" aria-hidden="true"><use href="#i-berg"/></svg><p class="mut">Pistewijs, voor Snow Space Salzburg</p><h1>${VRAAG()}</h1>${extra || nuBlok() || '<p>Dan zie je waar je straks heen kunt: welke piste, hoeveel zon en bij welke lift je uitkomt.</p>'}
       <div class="rij vast"><button class="${S.now.live ? 'hoofd' : ''}" data-gps>${ic('plek')}${S.gps === 'zoekt' ? 'Locatie zoeken…' : 'Gebruik mijn locatie'}</button></div>${gpsNote()}
       <h3 class="kopje">Of tik je lift aan</h3><div class="lijst">${(S.near.length ? S.near : first).map(liftRij).join('')}<button data-kies>${ic('meer')}Andere lift${ic('verder')}</button></div>
       <div class="lijst"><button data-tab="meer">${ic('huis')}Je slaapt in ${esc(S.base)}<span>Wijzig</span></button>${navigator.standalone === false ? `<button data-zetop>${ic('deel')}Zet op je beginscherm${ic('verder')}</button>` : ''}</div>${standLine()}`;
@@ -178,6 +201,7 @@ function renderNu() {
   const sure = L.manual ? '' : L.sure ? '<p class="mut">Herkend met gps</p>' : '<p class="mut">Weet ik niet zeker. Klopt het niet? Tik je lift aan:</p>';
   let h = `<div class="kop"><div><p class="mut">${where[0]}</p><h1>${esc(where[1])}</h1>${sure}</div><button data-kies>Wijzig</button></div>${extra}`;
   if (!L.manual && !L.sure) h += `<div class="rij">${S.near.filter(i => !(L.kind === 'lift' && i === L.i)).slice(0, 3).map(liftBtn).join('')}</div>`;
+  h += nuBlok();
   if (S.run) {
     const o = S.run;
     h += `<div class="kaartje"><h2>Je afdaling</h2><p class="mut">${maten(o)}</p>${stepList(o.steps)}<div class="rij vast"><button data-kaart="-1">${ic('kaart')}Op de kaart</button><button data-anders>Toch anders</button></div></div>
@@ -186,7 +210,7 @@ function renderNu() {
   }
   const way = homePath(start), stuck = !way, hurry = !stuck && way.late - T < C.RULES.warn && needsLift(start);
   if (stuck) h += meld(noWay(start));
-  else if (hurry) h += meld(getGoing(way), 'klok');
+  else if (hurry) h += T <= way.late - 10 ? `<div class="lijst"><button data-terug>${ic('klok', 'let')}Uiterlijk ${hm(way.late)} richting ${esc(S.base)}${ic('verder')}</button></div>` : meld(getGoing(way), 'klok');
   h += `<h2 class="kopje" id="wens">Wat wil je vooral?</h2><div class="keus" role="group" aria-labelledby="wens">${[['zon', 'Zon'], ['sneeuw', 'Sneeuw'], ['rustig', 'Geen rij'], ['nieuw', 'Nieuw']].map(([k, n]) => `<button data-focus="${k}" aria-pressed="${S.focus.has(k)}">${ic(k === 'rustig' ? 'rij' : k)}${n}</button>`).join('')}</div>`;
   shown = C.rank(net, C.descents(net, start, c), S.focus);
   const n = S.more ? shown.length : 3;
@@ -198,6 +222,17 @@ function renderNu() {
   const onder = [shown.length > 3 && `<button data-meer>${ic('meer')}${S.more ? 'Minder tonen' : `Alle ${shown.length} afdalingen`}${ic('verder')}</button>`, ...over.map(i => `<button data-lift="${i}" data-van="${start}">${ic('lift')}Overstappen: ${esc(net.lifts[i].nm)}${ic('verder')}</button>`), !stuck && !hurry && `<button data-terug>${ic('huis')}Route naar ${esc(S.base)}${ic('verder')}</button>`].filter(Boolean);
   if (onder.length) h += `<div class="lijst">${onder.join('')}</div>`;
   el.innerHTML = h + standLine();
+}
+// Wat nu telt, bovenaan: zon, dichte liften en drukte. Alleen wat de app echt weet.
+const BERG = { zon: 'Zon op de berg', half: 'Zon en wolken op de berg', wolken: 'Bewolkt op de berg', mist: 'Mist of lage wolken op de berg' };
+function nuBlok() {
+  if (!S.now.live) return ''; const r = [], x = camera(), w = weather(1800, S.now.min), nm = a => { const b = a.map(i => esc(S.net.lifts[i].nm)); return b.length > 4 ? `${b.slice(0, 3).join(', ')} en nog ${b.length - 3}` : b.join(', '); };
+  if (x) r.push(feit(x.weer === 'zon' || x.weer === 'half' ? 'zon' : 'wolk', `${BERG[x.weer]}${x.dalmist ? ', mist in het dal' : ''} <span class="mut">webcam ${hm(x.m)}</span>`, 1, x.weer === 'half' ? 'half' : ''));
+  else if (w) r.push(feit(w.cloud > .6 ? 'wolk' : 'zon', `${w.cloud > .8 ? 'Bewolkt' : w.cloud > .4 ? 'Zon en wolken' : 'Zonnig'} <span class="mut">volgens het weerbericht</span>`, 1, w.cloud > .4 ? 'half' : ''));
+  const A = S.net.lifts.map((l, i) => i), dicht = A.filter(i => S.st.lift[i] === 'closed' && (vers(S.net.lifts[i].k) || S.own.v[S.net.lifts[i].nm])), c = ctx(), druk = A.filter(i => S.st.lift[i] !== 'closed' && C.queue(S.net, i, c, S.now.min).level > 1);
+  if (dicht.length) r.push(feit('let', `Dicht: ${nm(dicht)}`, 1));
+  if (druk.length) r.push(feit('rij', `Grote kans op een rij: ${nm(druk)}`, 1));
+  return r.length ? `<ul class="f blok nu">${r.join('')}</ul>` : '';
 }
 const VRAAG = () => S.now.live ? 'In welke lift zit je?' : 'Vanaf welke lift?', merk = i => ({ closed: vers(S.net.lifts[i].k) ? 'dicht' : 'was dicht', unknown: 'onbekend' })[S.st.lift[i]] || '';   // alleen wat afwijkt krijgt een woord
 const liftRij = i => `<button data-lift="${i}">${ic('lift')}${esc(S.net.lifts[i].nm)}${merk(i) ? `<span class="${S.st.lift[i] === 'closed' ? 'dicht' : ''}">${merk(i)}</span>` : ic('verder')}</button>`;
@@ -229,7 +264,7 @@ function routeHome() {
   const start = S.loc ? C.startOf(S.net, S.loc) : null; if (start == null) return;
   const r = homePath(start); if (!r) return sheet(`Terug naar ${esc(S.base)}`, `<div class="blok"><p>${noWay(start).join('</p><p>')}</p></div>`);
   const p = r.p, st = C.steps(S.net, p), n = st.filter(s => s.t === 'l').length, dicht = oftenShut(p, 3);
-  sheet(`Terug naar ${esc(S.base)}`, `<div class="blok"><p>Ongeveer ${Math.round(r.min)} min, ${n} ${n === 1 ? 'lift' : 'liften'}. Wachtrijen komen daar nog bij.</p>${p.some(e => e.af) ? "<p>Op ski's kun je er nu niet komen, daarom ga je een stuk met de lift omlaag.</p>" : ''}${n ? `<p>${S.now.min <= r.late ? `Uiterlijk om ${hm(r.late)} weg, gerekend` : `Je had om ${hm(r.late)} weg gemoeten, gerekend`} met rustig skiën en ${C.RULES.waitSafe} min per lift.</p>` : ''}${dicht ? `<p>${dicht}</p>` : ''}${p.some(e => e.t === 'p' && S.st.trail[e.i] === 'unknown') ? '<p>Van een stuk op deze route weet ik niet of het open is. Let op de borden.</p>' : ''}</div><div class="blok">${stepList(st)}<div class="rij vast"><button data-toon>${ic('kaart')}Op de kaart</button></div></div>`, b => b.querySelector('[data-toon]').onclick = () => { S.hl = p; closeSheet(); show('kaart'); });
+  sheet(`Terug naar ${esc(S.base)}`, `<div class="blok"><p>Ongeveer ${Math.round(r.min)} min, ${n} ${n === 1 ? 'lift' : 'liften'}. Wachtrijen komen daar nog bij.</p>${p.some(e => e.af) ? "<p>Op ski's kun je er nu niet komen, daarom ga je een stuk met de lift omlaag.</p>" : ''}${n ? `<p>${S.now.min <= r.late ? `Uiterlijk om ${hm(r.late)} weg, gerekend` : `Je had om ${hm(r.late)} weg gemoeten, gerekend`} met rustig skiën en ${C.RULES.waitSafe} min per lift.</p>` : ''}${dicht ? `<p>${dicht}</p>` : ''}${p.some(e => e.t === 'p' && S.st.trail[e.i] === 'unknown') ? '<p>Van een stuk op deze route weet ik niet of het open is. Let op de borden.</p>' : ''}</div><div class="blok">${stepList(st)}<div class="rij vast"><button data-toon>${ic('kaart')}Op de kaart</button></div></div>`, b => b.querySelector('[data-toon]').onclick = () => { kijk = null; S.hl = p; closeSheet(); show('kaart'); });
 }
 
 // ---------- tab Lunch ----------
@@ -275,7 +310,7 @@ function hutSheet(x) {
     <h2 class="kopje">Hoe kom je er?</h2><div class="blok">${x.min == null ? `<p>${S.loc ? 'Vanaf hier vind ik geen open route op ski\'s.' : 'Kies op het tabblad Nu in welke lift je zit, dan reken ik het uit.'}</p>` : `<p>Ongeveer ${Math.max(1, Math.round(x.min))} min, zonder wachtrijen. De hut ligt op ongeveer ${h.m} m.</p>${st.length ? stepList(st) : '<p>Hij ligt vlak bij het bergstation.</p>'}`}${h.about ? '<p class="mut">De plek van de hut is bij benadering.</p>' : ''}<div class="rij vast"><button data-toon>${ic('kaart')}Op de kaart</button></div></div>
     <h2 class="kopje">Er geweest? Vul in hoe de bediening is</h2><div class="rij vast">${[['tafel', 'Aan tafel'], ['zelf', 'Zelf halen'], ['beide', 'Allebei']].map(([k, n]) => `<button data-svc="${k}" aria-pressed="${x.svc === k}">${n}</button>`).join('')}</div>`, b => {
     b.querySelectorAll('[data-svc]').forEach(k => k.onclick = () => { S.svc[h.nm] = k.dataset.svc; store.set('svc', S.svc); closeSheet(); render(); });
-    b.querySelector('[data-toon]').onclick = () => { S.hl = x.last != null ? [...x.path, { t: 'p', i: x.last }] : x.path; closeSheet(); show('kaart'); map.setView([h.lat, h.lon], 14, { animate: false }); };
+    b.querySelector('[data-toon]').onclick = () => { S.hl = x.last != null ? [...x.path, { t: 'p', i: x.last }] : x.path; closeSheet(); kijk = [h.lat, h.lon]; show('kaart'); opnieuw(); };
   });
 }
 // Een hut aangetikt op de kaart: dezelfde uitleg, met de route als er een is
@@ -285,41 +320,69 @@ function hutOnMap(i) {
 }
 
 // ---------- tab Kaart ----------
-let map = null, ren = null, relief = null, lines = [], liftL = [], hlL = null, me = null, frame = 4, follow = true; const pics = {};
+let map = null, ren = null, relief = null, lines = [], liftL = [], hutL = [], rand = null, hlL = null, me = null, frame = 4, follow = true, pano = null, vorm = '', platen = [], route = null, kijk = null; const pics = {};
+// Twee lagen: 'voor' is de getekende pistekaart (pano.js), 'boven' de zonkaart recht van boven. Tot de tekening klaar is zie je de kaart van boven.
+const plek = p => vorm === 'voor' ? pano.plek(p) : p;
+function vormen() {
+  const v = S.laag === 'voor' && pano ? 'voor' : 'boven'; if (v === vorm) return false; vorm = v;
+  S.net.trails.forEach((t, i) => { t.k2 = v === 'voor' ? t.g.map(plek) : t.g; lines[i].setLatLngs(t.k2); t.lab?.setLatLng(t.k2[t.k2.length >> 1]); }); rand.setLatLngs(S.net.trails.map(t => t.k2));
+  S.net.lifts.forEach((l, i) => { l.k2 = v === 'voor' ? pano.kabel(l.g, l.s.map(n => S.net.nodes[n])) : l.g; liftL[i].setLatLngs(l.k2); });
+  hutL.forEach(([m, h]) => m.setLatLng(plek([h.lat, h.lon]))); dorpL.forEach(([m, p]) => m.setLatLng(plek(p)));
+  if (relief) relief.remove(), relief = null; platen.forEach(x => x.remove()); platen = v === 'voor' ? [pano.beeld, pano.zon].map(c => L.svgOverlay(c, pano.bounds)) : []; [...platen].reverse().forEach(x => x.addTo(map).bringToBack());
+  map.setMaxBounds(v === 'voor' ? L.latLngBounds(pano.bounds) : L.latLngBounds(BOUNDS).pad(.15)); $('map').classList.toggle('voor', v === 'voor'); thuis(); return true;
+}
+const opnieuw = () => { if (route) lijn(!kijk); if (kijk) map.setView(plek(kijk), 14, { animate: false }); };             // na het wisselen van kaart weer naar je route of hut
+function thuis() { const n = S.net.nodes[S.loc ? C.startOf(S.net, S.loc) : S.net.lifts.find(l => home().includes(l.s[0]) && l.ty !== 'sleep')?.s.at(-1) ?? home()[0]]; map.setView(plek([n[0], n[1]]), S.loc ? 14 : vorm === 'voor' ? 12 : 13, { animate: false }); }
+let dorpL = [];
 const COL = { b: '#1c66c9', r: '#d3122a', z: '#111' };
 const tip = () => { store.set('tik', 1); $('tip').hidden = true; };                          // wie één keer iets aantikte, weet het
 function initMap() {
   $('tip').hidden = !!store.get('tik', 0);
-  map = L.map('map', { zoomControl: false, attributionControl: false, preferCanvas: true, minZoom: 11, maxZoom: 17 }); { const n = S.net.nodes[S.loc ? C.startOf(S.net, S.loc) : S.net.lifts.find(l => home().includes(l.s[0]) && l.ty !== 'sleep')?.s.at(-1) ?? home()[0]]; map.setView([n[0], n[1]], S.loc ? 14 : 13); } map.setMaxBounds(L.latLngBounds(BOUNDS).pad(.15)); L.control.zoom({ position: 'bottomright', zoomInTitle: 'Dichterbij', zoomOutTitle: 'Verder weg' }).addTo(map);
-  const z = () => { const k = map.getZoom(), c = $('map').classList; c.toggle('z13', k >= 13); c.toggle('z14', k >= 14); }; map.on('zoomend', () => { z(); ruim(); }); z();
+  map = L.map('map', { zoomControl: false, attributionControl: false, preferCanvas: true, minZoom: 11, maxZoom: 17 }); thuis(); L.control.zoom({ position: 'bottomright', zoomInTitle: 'Dichterbij', zoomOutTitle: 'Verder weg' }).addTo(map);
+  const z = () => { const k = map.getZoom(), c = $('map').classList; dikte(k); c.toggle('z13', k >= 13); c.toggle('z14', k >= 14); }; map.on('zoomend', () => { z(); ruim(); });
   ren = L.canvas({ tolerance: 12 }); const best = {};                                    // alles op één tekenlaag: een tweede laag erbovenop vangt alle tikken af
+  rand = L.polyline([], { renderer: ren, interactive: false, color: '#fff', opacity: .9 }).addTo(map);      // witte rand om de pistes, zodat ze loskomen van het bos
   S.net.trails.forEach((t, i) => { lines[i] = L.polyline(t.g, { renderer: ren, color: COL[t.d], weight: 4 }).on('click', () => { tip(); pisteSheet(i); }).addTo(map); const k = t.no + t.d; if (t.no && (!best[k] || best[k].len < t.len)) best[k] = t; });
   S.net.lifts.forEach((l, i) => { liftL[i] = L.polyline(l.g, { renderer: ren, weight: 3 }).on('click', () => { tip(); liftSheet(i); }).addTo(map); });
   for (const t of Object.values(best)) t.lab = L.marker(t.g[t.g.length >> 1], { interactive: false, icon: L.divIcon({ className: 'lab p', html: `<span style="background:${COL[t.d]}">${esc(t.no)}</span>` }) }).addTo(map);
-  S.net.huts.forEach((h, i) => { if (!h.bar) L.circleMarker([h.lat, h.lon], { renderer: ren, radius: 6, color: '#111', weight: 1.5, fillColor: '#ffc72c', fillOpacity: 1 }).on('click', () => { tip(); hutOnMap(i); }).addTo(map); });
-  S.net.lifts.forEach((l, i) => { const a = l.g[0], b = l.g.at(-1); l.lab = L.marker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], { interactive: false, icon: L.divIcon({ className: 'lab lift', html: `<span>${esc(l.nm)}</span>` }) }).addTo(map); });
+  S.net.huts.forEach((h, i) => { if (!h.bar) hutL.push([L.circleMarker([h.lat, h.lon], { renderer: ren, radius: 6, color: '#111', weight: 1.5, fillColor: '#ffc72c', fillOpacity: 1 }).on('click', () => { tip(); hutOnMap(i); }).addTo(map), h]); });
+  dorpL = Object.entries(S.net.base).map(([nm, a]) => { const p = [0, 1].map(k => a.reduce((s, n) => s + S.net.nodes[n][k], 0) / a.length); return [L.marker(p, { interactive: false, icon: L.divIcon({ className: 'lab dorp', html: `<span>${esc(nm)}</span>` }) }).addTo(map), p]; });
+  S.net.lifts.forEach((l, i) => { const a = l.g[0], b = l.g.at(-1); l.lab = L.marker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], { interactive: false, icon: L.divIcon({ className: 'lab lift', html: `<span>${esc(l.nm)}</span>` }) }).addTo(map); }); z();
 }
 // Namen mogen niet over elkaar heen vallen: schuif ze langs hun lijn, en past het nergens, verberg ze dan. Volgorde: jouw lift, de andere liften, de nummers.
 function ruim() {
-  const vol = [], op = (x, f) => x.s ? [0, 1].map(k => x.g[0][k] + (x.g.at(-1)[k] - x.g[0][k]) * f) : x.g[Math.round((x.g.length - 1) * f)], hier = S.loc?.kind === 'lift' ? [S.net.lifts[S.loc.i]] : [];
-  for (const x of [...hier, ...[...S.net.lifts].sort((a, b) => b.min - a.min), ...S.net.trails]) {
+  const vol = [], op = (x, f) => x.p ? x.p : x.s ? [0, 1].map(k => x.k2[0][k] + (x.k2.at(-1)[k] - x.k2[0][k]) * f) : x.k2[Math.round((x.k2.length - 1) * f)], hier = S.loc?.kind === 'lift' ? [S.net.lifts[S.loc.i]] : [];
+  for (const x of [...hier, ...dorpL.map(([lab, p]) => ({ lab, p: plek(p) })), ...[...S.net.lifts].sort((a, b) => b.min - a.min), ...S.net.trails]) {
     const e = x.lab?.getElement()?.firstChild; if (!e?.offsetWidth || x === hier[0] && vol.length) continue;
     const w = e.offsetWidth / 2 + 2, h = e.offsetHeight / 2 + 2, p = f => map.latLngToContainerPoint(op(x, f)), f = [.5, .35, .65, .2, .8].find(f => { const { x, y } = p(f); return !vol.some(q => Math.abs(x - q.x) < w + q.w && Math.abs(y - q.y) < h + q.h); });
     e.style.visibility = f ? '' : 'hidden'; if (f) { x.lab.setLatLng(op(x, f)); const { x: a, y: b } = p(f); vol.push({ x: a, y: b, w, h }); }
   }
 }
+function dikte(k) {                                                                            // van ver dunne lijnen en geen hutten, van dichtbij dikke: dan blijft het rustig
+  const w = k < 13 ? 2.5 : k < 14 ? 4 : k < 15 ? 5.5 : 7; rand.setStyle({ weight: w + (k < 13 ? 1.5 : 3.5) }); lines.forEach(l => l.setStyle({ weight: w })); liftL.forEach(l => l.setStyle({ weight: Math.min(3, w) })); hutL.forEach(([m]) => k < 13 ? m.remove() : map.hasLayer(m) || m.addTo(map));
+}
 function renderMap() {
-  if (!map) initMap(); map.invalidateSize();
+  if (!map) initMap(); map.invalidateSize(); vormen(); for (const b of document.querySelectorAll('[data-laag]')) b.setAttribute('aria-pressed', b.dataset.laag === S.laag);
   S.net.trails.forEach((t, i) => { const x = S.st.trail[i] === 'closed'; lines[i].setStyle({ color: x ? '#7b8794' : COL[t.d], dashArray: x ? '3 7' : null, opacity: x ? .8 : 1 }); });
   S.net.lifts.forEach((l, i) => { const s = S.st.lift[i]; liftL[i].setStyle({ color: s === 'closed' ? '#b00d20' : s === 'open' ? '#111' : '#69707a', dashArray: s === 'open' ? null : '6 7' }); const c = l.lab.getElement()?.classList; c?.toggle('dicht', s === 'closed'); c?.toggle('hier', S.loc?.kind === 'lift' && S.loc.i === i); }); ruim();
   if (hlL) hlL.remove(), hlL = null;
-  if (S.hl) { const g = S.hl.map(e => e.t === 'p' ? S.net.trails[e.i].g : e.t === 'l' ? S.net.lifts[e.i].g : null).filter(Boolean); if (g.length) { hlL = L.featureGroup([L.polyline(g, { renderer: ren, interactive: false, color: '#111', weight: 13, opacity: .85 }), L.polyline(g, { renderer: ren, interactive: false, color: '#ffc72c', weight: 8 })]).addTo(map); map.fitBounds(hlL.getBounds().pad(.15), { maxZoom: 15, animate: false }); S.hl = null; } }
-  const p = S.fixes.at(-1); if (p) { me ??= L.circleMarker([p.lat, p.lon], { renderer: ren, interactive: false, radius: 10, color: '#fff', weight: 3, fillColor: '#0a7d3b', fillOpacity: 1 }).addTo(map); me.setLatLng([p.lat, p.lon]).bringToFront(); }
+  const nieuw = !!S.hl; if (nieuw) route = S.hl, S.hl = null; if (route) lijn(nieuw);
+  const p = S.fixes.at(-1); if (p) { me ??= L.circleMarker([p.lat, p.lon], { renderer: ren, interactive: false, radius: 10, color: '#fff', weight: 3, fillColor: '#0a7d3b', fillOpacity: 1 }).addTo(map); me.setLatLng(plek([p.lat, p.lon])).bringToFront(); }
   return zonOp();
 }
+function lijn(inBeeld) {                                                                      // de gekozen route blijft staan tot je de kaart zelf weer opent
+  hlL?.remove(); hlL = null; const g = route.map(e => e.t === 'p' ? S.net.trails[e.i].k2 : e.t === 'l' ? S.net.lifts[e.i].k2 : null).filter(Boolean); if (!g.length) return;
+  hlL = L.featureGroup([L.polyline(g, { renderer: ren, interactive: false, color: '#111', weight: 13, opacity: .85 }), L.polyline(g, { renderer: ren, interactive: false, color: '#ffc72c', weight: 8 })]).addTo(map); if (inBeeld) map.fitBounds(hlL.getBounds().pad(.15), { maxZoom: 15, animate: false });
+}
+let bouw = null, belicht = '';
 async function zonOp() {                                                                      // de kaart kleuren voor het halve uur van de schuif
   if (follow) { frame = Math.round(frameAt(S.now.min)); $('uur').value = frame; } $('klok').textContent = hm(480 + frame * 30); $('wanneer').textContent = S.now.live ? 'Vandaag' : up(dag()); $('nuknop').hidden = follow; $('nuknop').textContent = S.now.live ? 'Nu' : hm(S.now.min);
   await needTerrain(); if (!S.terrain.dem || S.tab !== 'kaart') return;
+  if (S.laag === 'voor') {
+    if (!pano) { bouw ??= new Pano(S.terrain).build(S.net).then(p => { pano = p; }, () => { bouw = null; S.laag = 'boven'; }); await bouw; if (S.tab !== 'kaart') return; }
+    if (vormen()) { renderMap(); opnieuw(); return; }
+    if (vorm === 'voor') { const k = S.now.day + frame; if (k !== belicht) { belicht = k; pano.belicht(S.now.day, frame); } return; }
+  }
   const k = S.now.day + frame; pics[k] ??= S.terrain.paint(S.now.day, frame);
   relief ? relief.setUrl(pics[k]) : relief = L.imageOverlay(pics[k], BOUNDS).addTo(map).bringToBack();
 }
@@ -359,7 +422,7 @@ function renderMeer() {
   const tot = S.net.trails.reduce((a, t) => a + t.len, 0), dn = S.net.trails.filter(t => S.done.has(t.id)).reduce((a, t) => a + t.len, 0), w = weather(1800, S.now.min), v = weather(900, S.now.min), o = S.st.lift.filter(x => x === 'open').length;
   const open = Object.fromEntries(['hoe', 'bronnen'].map(k => [k, $(k)?.open ? ' open' : ''])), gr = t => String(Math.round(t)).replace('-', '\u2212') + '°', cel = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`;
   $('meer').innerHTML = `<h1>Meer</h1>
-    <h2 class="kopje">${S.now.live ? 'Vandaag' : `Vooruitblik voor ${dag()} 10:00`}</h2><div class="blok">${w ? `<div class="cijfers">${cel(gr(w.T), 'op 1.800 m')}${cel(gr(v.T), 'op 900 m')}${cel(Math.round(w.cloud * 100) + '%', 'bewolkt')}${cel(Math.round(w.wind) + ' km/u', 'windstoten')}${cel(Math.round(w.fresh) + ' cm', 'vers in 24 uur, ongeveer')}</div>` : '<p>Geen weerbericht beschikbaar.</p>'}<p>${!S.files[0] ? '' : vers() ? `${o} van de ${S.net.lifts.length} liften zijn open.` : `${nuDicht()} ${up(toen())} waren er ${o} van de ${S.net.lifts.length} open.`}</p><div class="rij vast"><button data-ververs>${ic('ververs')}Ververs nu</button></div></div>
+    <h2 class="kopje">${S.now.live ? 'Vandaag' : `Vooruitblik voor ${dag()} 10:00`}</h2><div class="blok">${w && w.T != null ? `<div class="cijfers">${cel(gr(w.T), 'op 1.800 m')}${cel(gr(v.T), 'op 900 m')}${cel(Math.round(w.cloud * 100) + '%', 'bewolkt')}${cel(Math.round(w.wind) + ' km/u', 'windstoten')}${cel(Math.round(w.fresh) + ' cm', 'vers in 24 uur, ongeveer')}</div>` : '<p>Geen weerbericht beschikbaar.</p>'}<p>${!S.files[0] ? '' : vers() ? `${o} van de ${S.net.lifts.length} liften zijn open.` : `${nuDicht()} ${up(toen())} waren er ${o} van de ${S.net.lifts.length} open.`}</p><div class="rij vast"><button data-ververs>${ic('ververs')}Ververs nu</button><a class="knop" href="https://snow-space.panomax.com/flying-mozart" target="_blank" rel="noopener">Zelf kijken</a></div></div>
     <h2 class="kopje">Slaapplek</h2><div class="blok"><p>Hier wil je aan het eind van de dag terug zijn.</p><select id="basis" aria-label="Slaapplek">${Object.keys(S.net.base).map(b => `<option${b === S.base ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></div>
     <h2 class="kopje">Welke pistes wil je?</h2><div class="keus drie">${Object.entries(KL).map(([k, n]) => `<button data-kl="${k}" aria-pressed="${S.allow[k] !== false}"><span class="no ${k}">${S.allow[k] !== false ? ic('check') : ''}</span>${up(n)}</button>`).join('')}</div>
     <h2 class="kopje">Al gedaan</h2><div class="blok"><p>${km(dn)} van ${km(tot)} aan verschillende pistes.</p><div class="balk"><i style="width:${(dn / tot * 100).toFixed(1)}%"></i></div>${S.done.size ? '<div class="rij vast"><button data-wis>Wis gedane pistes</button></div>' : ''}</div>
@@ -369,19 +432,19 @@ function renderMeer() {
     <h2 class="kopje">Uitleg</h2><details id="hoe"${open.hoe}><summary>Hoe rekent de app?${ic('verder')}</summary><div>
     <p><b>Open of dicht</b> komt van LiftRadar, dat rond 08:20, 09:40 en 13:40 de gegevens van het skigebied leest. De app haalt ze hooguit één keer per uur op, zo vraagt LiftRadar het. Er kan dus iets veranderd zijn: de borden gaan voor.</p>
     <p><b>Rijen</b> zijn een inschatting: de app zegt waar een rij aannemelijk is en waarom. Minuten noemt hij alleen bij liften waar je zelf hebt gemeten.</p>
-    <p><b>Zon</b> volgt uit de zonnestand en een hoogtemodel. Bomen en gebouwen tellen niet mee.</p>
+    <p><b>Zon</b> volgt uit de zonnestand en een hoogtemodel. Bomen en gebouwen tellen niet mee. Een programma leest overdag ongeveer elke 20 minuten de webcam boven op de Flying Mozart uit: zon, wolken of mist, met het tijdstip van het beeld. Dat gaat voor op het weerbericht, tot het beeld een uur oud is. Eén camera ziet niet het hele gebied.</p>
     <p><b>Sneeuw</b> is een schatting uit temperatuur, neerslag, bewolking en zon.</p>
     <p><b>Goed eten</b> bij een hut betekent: 85 punten of meer in de Falstaff Hüttenguide 2025, of Genusspartner van Ski amadé. Tik een hut aan voor de bronnen.</p>
     <p><b>De terugweg</b> is gerekend met rustig skiën, ${C.RULES.waitSafe} minuten wachten per lift en sluiting om 16:00. De app begint er pas over als je minder dan ${C.RULES.warn} minuten speling hebt, of als er iets dicht is. Kom je er op ski's niet, dan rekent hij met liften die je volgens snow-space.com ook naar beneden brengen. Hoe vaak een lift dit seizoen dicht stond, houdt LiftRadar bij.</p>
     <p><b>Lawines:</b> deze app is alleen voor geopende pistes. Kijk voor alles daarbuiten op <a href="https://lawine.salzburg.at/en" target="_blank" rel="noopener">het officiële lawinebulletin</a>.</p>
-    </div></details><details id="bronnen"${open.bronnen}><summary>Bronnen${ic('verder')}</summary><div><p>Pistes, liften en hutten: © OpenStreetMap contributors en OpenSkiData, via SlopePlan open data (ODbL). Liftstand: LiftRadar, liftradar.eu (CC BY 4.0). Weer: Open-Meteo.com (CC BY 4.0). Hoogtes: Terrain Tiles op AWS. Kaart: Leaflet.</p></div></details>`;
+    </div></details><details id="bronnen"${open.bronnen}><summary>Bronnen${ic('verder')}</summary><div><p>Pistes, liften en hutten: © OpenStreetMap contributors en OpenSkiData, via SlopePlan open data (ODbL). Liftstand: LiftRadar, liftradar.eu (CC BY 4.0). Weer: Open-Meteo.com (CC BY 4.0). Hoogtes: Terrain Tiles op AWS. Bos, dorpen en water op de pistekaart: © ESA WorldCover project, bevat bewerkte Copernicus Sentinel-gegevens (2021) (CC BY 4.0). Webcam: Panomax, snow-space.panomax.com. Kaart: Leaflet.</p></div></details>`;
 }
 
 // ---------- gps ----------
 let watch = null, zoekMij = false;                                                           // zoekMij: op de kaart is om je eigen plek gevraagd
 function naarMij() {
   const p = S.fixes.at(-1); $('plek').setAttribute('aria-busy', zoekMij && S.gps === 'zoekt'); if (!zoekMij || S.tab !== 'kaart' || S.gps === 'zoekt') return; zoekMij = false;
-  S.gps === 'aan' && p ? map.setView([p.lat, p.lon], 15, { animate: false }) : sheet('Je plek', `<div class="blok">${gpsNote()}</div>`);
+  S.gps === 'aan' && p ? map.setView(plek([p.lat, p.lon]), 15, { animate: false }) : sheet('Je plek', `<div class="blok">${gpsNote()}</div>`);
 }
 function startGps() {
   if (!navigator.geolocation) { S.gps = 'geweigerd'; render(); return naarMij(); }
@@ -394,7 +457,7 @@ function onFix(p) {
   const r = C.locate(S.net, S.fixes), was = JSON.stringify([S.loc?.kind, S.loc?.i, S.loc?.sure, S.gps, S.near]); S.gps = r.kind === 'ver' ? 'ver' : 'aan'; S.near = r.near || [];
   const held = S.loc?.manual && Date.now() - S.loc.manual < 6e5;
   if ((r.kind === 'lift' || r.kind === 'piste') && !(held && !(r.sure && r.kind === 'lift')) && !(S.run && !(r.sure && r.kind === 'lift' && r.i !== S.loc?.i))) { if (S.loc?.i !== r.i || S.loc?.kind !== r.kind) { S.run = null; S.more = false; } S.loc = r; }
-  if (was !== JSON.stringify([S.loc?.kind, S.loc?.i, S.loc?.sure, S.gps, S.near])) render(); else if (S.tab === 'kaart' && me) me.setLatLng([lat, lon]);
+  if (was !== JSON.stringify([S.loc?.kind, S.loc?.i, S.loc?.sure, S.gps, S.near])) render(); else if (S.tab === 'kaart' && me) me.setLatLng(plek([lat, lon]));
   naarMij();
 }
 
@@ -406,13 +469,14 @@ function show(t) { S.tab = t; for (const k in VIEW) $(k).hidden = k !== t; docum
 const toggle = (set, k, key) => { set.has(k) ? set.delete(k) : set.add(k); store.set(key, [...set]); };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.tab) show(d.tab);
+  if (d.tab) { if (d.tab === 'kaart') { route = kijk = null; hlL?.remove(); hlL = null; } show(d.tab); }
+  else if (d.laag) { S.laag = d.laag; store.set('laag', S.laag); renderMap(); opnieuw(); }
   else if ('gps' in d) { if ($('blad').open) { S.loc = S.run = null; closeSheet(); show('nu'); } startGps(); }
   else if ('kies' in d) chooser();
   else if (d.lift) { const i = +d.lift; pickLift(i, S.net.lifts[i].both && d.van != null && +d.van === S.net.lifts[i].s.at(-1)); }
   else if (d.focus) { toggle(S.focus, d.focus, 'focus'); S.more = false; renderNu(); }
   else if (d.neem) { S.run = shown[d.neem]; for (const x of S.run.path) if (x.t === 'p') S.done.add(S.net.trails[x.i].id); store.set('done', [...S.done]); renderNu(); window.scrollTo(0, 0); }
-  else if (d.kaart) { S.hl = (d.kaart === '-1' ? S.run : shown[d.kaart]).path; show('kaart'); }
+  else if (d.kaart) { kijk = null; S.hl = (d.kaart === '-1' ? S.run : shown[d.kaart]).path; show('kaart'); }
   else if ('anders' in d) { for (const x of S.run.path) if (x.t === 'p') S.done.delete(S.net.trails[x.i].id); store.set('done', [...S.done]); S.run = null; renderNu(); }
   else if ('meer' in d) { S.more = !S.more; renderNu(); }
   else if ('terug' in d) routeHome();
@@ -431,13 +495,20 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => { if (e.target.id === 'basis') { S.base = e.target.value; store.set('base', S.base); recompute(); renderMeer(); } });
 $('gpx').addEventListener('change', async e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) await readFiles(f); });
-let raf = 0; $('uur').addEventListener('input', e => { frame = +e.target.value; follow = false; $('klok').textContent = hm(480 + frame * 30); cancelAnimationFrame(raf); raf = requestAnimationFrame(zonOp); });
-$('nuknop').addEventListener('click', () => { follow = true; zonOp(); });
+let raf = 0; $('uur').addEventListener('input', e => { stil(); frame = +e.target.value; follow = false; $('klok').textContent = hm(480 + frame * 30); cancelAnimationFrame(raf); raf = requestAnimationFrame(zonOp); });
+$('nuknop').addEventListener('click', () => { stil(); follow = true; zonOp(); });
+let speelt = 0;                                                                              // de dag afspelen: de zon loopt van 08:00 tot 16:30 over de berg
+const stil = () => { speelt = 0; $('speel').setAttribute('aria-label', 'Speel de dag af'); $('speel').innerHTML = ic('speel'); };
+$('speel').addEventListener('click', async () => {
+  if (speelt) return stil(); const ik = speelt = Date.now(); $('speel').setAttribute('aria-label', 'Stop'); $('speel').innerHTML = ic('pauze'); follow = false; if (frame >= N - 1) frame = -1;
+  while (speelt === ik && S.tab === 'kaart' && frame < N - 1) { frame++; $('uur').value = frame; await zonOp(); await new Promise(r => setTimeout(r, 330)); }
+  if (speelt === ik) stil();
+});
 $('plek').addEventListener('click', () => { zoekMij = true; S.gps === 'aan' ? naarMij() : startGps(); });
 document.addEventListener('touchstart', () => {}, { passive: true });                       // zonder dit laat Safari niet zien dat je een knop indrukt
 
 async function refresh(force) {
-  await Promise.all([loadStatus().then(() => { recompute(); render(); }), loadWeather(force).then(render)]);
+  await Promise.all([loadStatus().then(() => { recompute(); render(); }), loadWeather(force).then(render), loadCam().then(render)]);
   loadHistory();
 }
 async function start() {
@@ -448,9 +519,9 @@ async function start() {
   recompute(); render(); if (store.get('gps', false)) startGps();
   refresh(); if (!sunTable(S.now.day)) needTerrain().then(() => { sunTable(S.now.day); render(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { const d = S.now.day; refresh(); if (watch != null) startGps(); render(); if (S.now.day !== d && !sunTable(S.now.day)) needTerrain().then(render); } });
-  setInterval(() => { if (!document.hidden && !$('blad').open && (S.tab === 'nu' || S.tab === 'lunch')) render(); }, 6e4);
+  setInterval(() => { if (!document.hidden && !$('blad').open && (S.tab === 'nu' || S.tab === 'lunch')) { render(); loadCam().then(render); } }, 6e4);
 }
-window.__pw = S; window.__lift = liftSheet; window.__kaart = () => map;                                           // voor de schermtest
+window.__pw = S; window.__lift = liftSheet; window.__kaart = () => map; window.__plek = p => plek(p);                                           // voor de schermtest
 // Een nieuwe versie neemt het pas over als deze pagina helemaal geladen is. De volgende keer dat je opent, start dan de nieuwe.
 async function offline() {
   if (!('serviceWorker' in navigator) || param.has('test')) return;

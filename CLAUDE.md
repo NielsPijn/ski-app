@@ -5,7 +5,8 @@ Statische web-app (HTML, CSS, ES-modules, geen buildstap), gemaakt voor de iPhon
 ## Wat de gebruiker wil
 1. Improviseren in de lift: "waar nu heen?". Een dagplan is bijzaak.
 2. Zon, sneeuw, kans op een rij en nieuwe pistes tellen allemaal mee, maar het scherm blijft rustig: hooguit drie voorstellen, de rest achter een knop of op de kaart.
-3. Niet over de terugweg beginnen als er nog tijd genoeg is. Wel als het krap wordt, of als een lift op de terugweg dicht is.
+3. De terugweg is bijzaak: pas een half uur van tevoren één regel (`warn`), en groot als je echt weg moet of als een lift op de terugweg dicht is. Bovenaan staat wat nu telt: zon, dichte liften, drukte.
+   Op de kaart is de pistekaart van voren de standaard en de kaart van boven een laag. Geen luchtfoto's.
 4. Lunch: goed eten, niet te duur, gezellig, en liever bediening aan tafel dan een zelfbedieningsbuffet.
 5. **Niets verzinnen.** Geen wachttijden in minuten zolang niemand ze meet. Weet de app iets niet, dan zegt hij dat.
 6. Makkelijk te delen via een link. Geen account, geen server, niets dat op een laptop moet draaien.
@@ -13,6 +14,9 @@ Statische web-app (HTML, CSS, ES-modules, geen buildstap), gemaakt voor de iPhon
 ## Opbouw
 - `js/core.js`: netwerk, status, afdalingen, terugweg, knelpunten, lunch, gps. Zuivere functies, draait ook in Node. Aannames staan in `RULES`.
 - `js/terrain.js`: hoogtemodel, zonnestand, schaduw en reliëfkaart.
+- `js/pano.js`: de getekende pistekaart, schuin van voren vanuit het noorden (Flachau links). Tekent berg, bos en dorpen uit het hoogtemodel en `data/bos.png` en geeft elk punt een plek op die tekening (`plek`, `kabel`). Leaflet weet niet beter dan dat het gewone coördinaten zijn. Niets is verschoven: bij deze kijkhoek valt geen piste achter een berg.
+- `tools/webcam.py`: leest zon, wolken en mist uit de webcam. Draait via `.github/workflows/webcam.yml` elke 20 minuten en zet alleen de uitkomst in de branch `metingen`.
+- `tools/bos.py`: maakt `data/bos.png` uit ESA WorldCover.
 - `js/gpx.js`: meet wachttijden per lift uit een GPX-bestand van een skidag. Zuivere functies, aannames in `WAIT`.
 - `js/app.js`: scherm, gegevens ophalen, opslag in localStorage (sleutels beginnen met `pw-`).
 - `tools/build_data.py`: maakt `data/net.json`. Hier staat ook de vertaling van oude OSM-nummers naar de officiële pistenummers en LiftRadar-namen, en wat we van hutten weten (met bron).
@@ -38,5 +42,7 @@ Statische web-app (HTML, CSS, ES-modules, geen buildstap), gemaakt voor de iPhon
 - **Lift omlaag** (`af` in de data): alleen als er op ski's geen weg naar huis is, bijvoorbeeld met een dichte dalafdaling. Welke liften dat mogen, komt van de ritprijzen op snow-space.com. Van de Shuttleberg weten we het niet.
 - Oefenweides en een paar verbindingen (4 km samen) hebben geen status bij LiftRadar en blijven "onbekend". `4a/23a Piste Grafenberg Schlepplift` en `Umfahrung Hahnbaumalm` staan wel bij LiftRadar, maar hebben geen lijn op de kaart.
 - **Zon**: bomen en gebouwen tellen niet mee. Vergeleken met een ander hoogtemodel is 96% van de uren gelijk, met een webcambeeld 86%.
+- **Webcam**: één camera, op ongeveer 1.850 m boven Wagrain. Getoetst op 78 beelden van 5 t/m 25-12-2026; lage wolken noemt hij soms mist. Gaat voor op het weerbericht, met het tijdstip van het beeld, tot een uur na de opname. GitHub start de taak soms later dan gepland en zet hem uit na 60 dagen zonder wijziging in de repository.
+- **Satelliet** (Open-Meteo, gemeten straling) is geprobeerd en afgevallen: ziet sneeuw aan voor wolken, of loopt twee uur achter.
 - Reistijden rekenen met gemiddeld 4,5 m/s op de piste en 2 minuten per lift. Nog niet geijkt op echte afdalingen.
 - **Wachttijden uit GPX** zijn alleen getest met nagemaakte sporen (`test/skidag.mjs`), daar zit de meting er hooguit een halve minuut naast. Nog niet met een echt spoor van een skidag. Een stop binnen 100 m van het dalstation, korter dan 20 minuten, telt als wachten tot je de meting wist.

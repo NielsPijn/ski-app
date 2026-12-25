@@ -18,6 +18,7 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-speel" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol><symbol id="i-pauze" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
 <symbol id="i-nu" viewBox="0 0 24 24"><path d="M12 3l7 17.5-7-4-7 4z"/></symbol>
 <symbol id="i-lunch" viewBox="0 0 24 24"><path d="M6.5 3v5a2.75 2.75 0 0 0 5.5 0V3M9.25 3v18M18 13.5V3c-2.4 1.3-3.2 4-3.2 7.5 0 2 1.2 3 3.2 3zm0 0V21"/></symbol>
 <symbol id="i-kaart" viewBox="0 0 24 24"><path d="M3 6.5l6-3 6 3 6-3v14l-6 3-6-3-6 3zM9 3.5v14M15 6.5v14"/></symbol>
@@ -57,9 +58,10 @@
   <section id="lunch" class="tab" hidden></section>
   <section id="kaart" class="tab" hidden>
     <div id="map" aria-label="Pistekaart met zon en schaduw"></div>
+    <div id="lagen" role="group" aria-label="Soort kaart"><button data-laag="voor" aria-pressed="true">Pistekaart</button><button data-laag="boven" aria-pressed="false">Van boven</button></div>
     <p id="tip" hidden>Tik op een piste, lift of hut</p>
     <button id="plek" aria-label="Mijn plek"><svg class="ic"><use href="#i-plek"/></svg></button>
-    <div class="tijd"><small>© OpenStreetMap</small><div><b><span id="wanneer">Vandaag</span> <output id="klok" for="uur">10:00</output></b><button id="nuknop" hidden>Nu</button><span class="leg">zon</span><span class="leg s">schaduw</span></div><input id="uur" type="range" min="0" max="17" value="4" aria-label="Tijdstip voor zon en schaduw"></div>
+    <div class="tijd"><small>© OpenStreetMap, ESA. Zon zonder wolken gerekend.</small><div><b><span id="wanneer">Vandaag</span> <output id="klok" for="uur">10:00</output></b><button id="nuknop" hidden>Nu</button><span class="leg">zon</span><span class="leg s">schaduw</span></div><div class="schuif"><button id="speel" aria-label="Speel de dag af"><svg class="ic i-speel"><use href="#i-speel"/></svg></button><input id="uur" type="range" min="0" max="17" value="4" aria-label="Tijdstip voor zon en schaduw"></div></div>
   </section>
   <section id="meer" class="tab" hidden></section>
 </main>

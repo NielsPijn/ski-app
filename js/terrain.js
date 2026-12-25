@@ -8,6 +8,7 @@ const X0 = Math.floor(px(AREA.w - .16) / 256), X1 = Math.floor(px(AREA.e + .16) 
 const W = (X1 - X0 + 1) * 256, H = (Y1 - Y0 + 1) * 256, CS = 156543.034 * Math.cos(47.32 * R) / 4096;
 const bx0 = Math.floor(px(AREA.w)) - X0 * 256, bx1 = Math.ceil(px(AREA.e)) - X0 * 256, by0 = Math.floor(py(AREA.n)) - Y0 * 256, by1 = Math.ceil(py(AREA.s)) - Y0 * 256;
 const latOf = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + Y0 * 256) / SZ))) / R, lonOf = x => (x + X0 * 256) / SZ * 360 - 180;
+export const RASTER = { W, H, CS, bx0, bx1, by0, by1, latOf, lonOf, xy: g => xy(g) };
 export const BOUNDS = [[latOf(by1), lonOf(bx0)], [latOf(by0), lonOf(bx1)]];
 export const TILES = []; for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) TILES.push([x, y]);
 
@@ -61,15 +62,23 @@ export class Terrain {
     net.huts.forEach((h, i) => { const [x, y] = xy([h.lat, h.lon]); S.forEach((s, f) => { huts[i * N + f] = this.blocked(x, y, s, 3) ? 0 : 1; }); });
     return { trails, huts };
   }
-  paint(day, f) {                             // reliëfkaart met zon (warm wit) en schaduw (blauw). De rand is zacht: één punt is 26 m, preciezer weten we het niet
-    const s = sunPos(when(day, f)), W = bx1 - bx0, H = by1 - by0, c = document.createElement('canvas'); c.width = W; c.height = H;
-    const g = c.getContext('2d'), im = g.createImageData(W, H), D = im.data, lit = new Uint8Array(W * H), fel = new Float32Array(W * H), amb = new Float32Array(W * H); let i = 0;
-    for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++, i++) {
+  // hoeveel zon er op elk punt van een vlak valt: m = 1 zon, 0 schaduw. De rand is zacht: één punt is 26 m, preciezer weten we het niet
+  light(day, f, x0 = bx0, x1 = bx1, y0 = by0, y1 = by1) {
+    const s = sunPos(when(day, f)), W = x1 - x0, H = y1 - y0, lit = new Uint8Array(W * H), m = new Float32Array(W * H), fel = new Float32Array(W * H), amb = new Float32Array(W * H); let i = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++, i++) {
       const n = this.normal(x, y), v = facing(n, s); amb[i] = .74 + .26 * (n[0] * -.5 + n[1] * .5 + n[2] * .7); fel[i] = .82 + .18 * Math.min(1, Math.max(0, v) * 1.7); lit[i] = v > 0 && !this.blocked(x, y, s) ? 1 : 0;
     }
     for (i = 0; i < W * H; i++) {
       const x = i % W, l = x ? -1 : 0, r = x < W - 1 ? 1 : 0, o = i < W ? i : i - W, u = i < W * (H - 1) ? i + W : i;
-      const m = (lit[o + l] + 2 * lit[o] + lit[o + r] + 2 * lit[i + l] + 4 * lit[i] + 2 * lit[i + r] + lit[u + l] + 2 * lit[u] + lit[u + r]) / 16, k = fel[i] * m, a = amb[i] * (1 - m), q = i * 4;
+      m[i] = (lit[o + l] + 2 * lit[o] + lit[o + r] + 2 * lit[i + l] + 4 * lit[i] + 2 * lit[i + r] + lit[u + l] + 2 * lit[u] + lit[u + r]) / 16;
+    }
+    return { s, W, H, m, fel, amb };
+  }
+  paint(day, f) {                             // reliëfkaart met zon (warm wit) en schaduw (blauw)
+    const { W, H, m: M, fel, amb } = this.light(day, f), c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'), im = g.createImageData(W, H), D = im.data;
+    for (let i = 0; i < W * H; i++) {
+      const m = M[i], k = fel[i] * m, a = amb[i] * (1 - m), q = i * 4;
       D[q] = 255 * k + 128 * a; D[q + 1] = 243 * k + 156 * a; D[q + 2] = 206 * k + 200 * a; D[q + 3] = 255;
     }
     g.putImageData(im, 0, 0); return c.toDataURL('image/jpeg', .93);

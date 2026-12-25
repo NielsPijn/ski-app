@@ -25,7 +25,7 @@ def weather(cloud=20, base=-1):
     t0 = datetime.date(2026, 12, 25); tm = [f'{t0 + datetime.timedelta(d)}T{h:02d}:00' for d in range(9) for h in range(24)]
     return [{'hourly': {'time': tm, 'temperature_2m': [base - (e - 900) / 150 + 3 * math.sin((i % 24 - 8) / 24 * 6.28) for i in range(len(tm))], 'precipitation': [.4 if i < 40 else 0 for i in range(len(tm))], 'cloud_cover': [cloud] * len(tm), 'wind_gusts_10m': [22] * len(tm)}} for e in (900, 1350, 1800)]
 class World:
-    def __init__(s): s.status = status; s.weather = weather(); s.offline = False; s.asked = []
+    def __init__(s): s.status = status; s.weather = weather(); s.camera = None; s.offline = False; s.asked = []
     def __call__(s, r):
         u, H = r.request.url, {'access-control-allow-origin': '*'}
         if u.startswith('http://127.0.0.1'): return r.continue_()
@@ -34,6 +34,7 @@ class World:
         if m := re.search(r'terrarium/12/(\d+)/(\d+)', u): return r.fulfill(body=tile(int(m[1]), int(m[2])), content_type='image/png', headers=H)
         if '/history/' in u: return r.fulfill(json=history if 'snow-space' in u else {'lifts': [], 'changes': {'time': [], 'lift': [], 'status': []}}, headers=H)
         if 'liftradar.eu' in u: return r.fulfill(json=s.status, headers=H) if 'snow-space' in u else r.fulfill(status=404, headers=H)
+        if 'githubusercontent' in u: return r.fulfill(json=s.camera, headers=H) if s.camera else r.fulfill(status=404, headers=H)
         if 'open-meteo' in u: return r.fulfill(json=s.weather, headers=H)
         r.abort()
 allopen = json.loads(json.dumps(status)); [x.__setitem__('status', 'open') for x in allopen['lifts'] + allopen['slopes']]
@@ -78,25 +79,27 @@ with sync_playwright() as p:
     w = World(); pg = page(w, '2026-12-28T10:30:00%2B01:00', 'dark'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Grafenbergbahn 2'); t = pg.locator('#nu').inner_text(); shot(pg, '9-dicht'); ok('niet terug in Alpendorf' in t and 'Strassalmbahn is dicht' in t, 'waarschuwt als de terugweg dicht is')
     ok('Hirschkogelbahn' not in t, 'dichte lift niet als doel')
     # 3. laat in de middag bij Flachau
-    w = World(); w.status = allopen; pg = page(w, '2026-12-28T14:05:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Achterjet'); t = pg.locator('#nu').inner_text(); shot(pg, '10-laat'); ok('uiterlijk om' in t, 'na 14:00 bij Flachau wel over de terugweg'); ok(re.search(r'weleens dicht: \S.* \(\d+ van de \d+ dagen\)', t), 'en welke lift op die route dit seizoen weleens dicht stond'); pg.click('[data-terug]'); shot(pg, '11-terug'); ok('Gondel' not in pg.locator('#blad').inner_text() and 'G-Link' in pg.locator('#blad').inner_text(), 'route terug via de G-Link')
+    w = World(); w.status = allopen; pg = page(w, '2026-12-28T13:45:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Achterjet'); t = pg.locator('#nu').inner_text(); ok('uiterlijk' not in t.lower() and 'richting' not in t, 'om 13:45 bij Flachau nog niets over de terugweg')
+    pg.goto(f'{URL}?test&nu=2026-12-28T14:25:00%2B01:00'); pg.wait_for_selector('#nu .kop h1'); done(pg); t = pg.locator('#nu').inner_text(); shot(pg, '10-laat'); ok(re.search(r'Uiterlijk 14:4\d richting Alpendorf', t) and pg.locator('.meld:has-text("richting")').count() == 0, 'vanaf een half uur van tevoren één regel'); pg.click('[data-terug]'); t = pg.locator('#blad').inner_text(); shot(pg, '11-terug'); ok(re.search(r'weleens dicht: \S.* \(\d+ van de \d+ dagen\)', t), 'en welke lift op die route dit seizoen weleens dicht stond'); pg.click('#blad [data-dicht]')
+    pg.goto(f'{URL}?test&nu=2026-12-28T14:40:00%2B01:00'); pg.wait_for_selector('#nu .kop h1'); done(pg); ok('Ga uiterlijk om 14:4' in ' '.join(pg.locator('.meld').all_inner_texts()), 'en groot als je echt weg moet'); pg.click('[data-terug]'); ok('Gondel' not in pg.locator('#blad').inner_text() and 'G-Link' in pg.locator('#blad').inner_text(), 'route terug via de G-Link')
     tijd = lambda pg, uur: (pg.goto(f'{URL}?test&nu=2026-12-28T{uur}:00%2B01:00'), pg.wait_for_selector('#nu .kop h1'), done(pg), pg.locator('#nu').inner_text())[-1]
     t = tijd(pg, '15:05'); shot(pg, '17-te-laat'); ok('Ga nu meteen richting Alpendorf' in t and 'Ga uiterlijk' not in t, 'na de uiterste tijd: ga nu'); pg.click('[data-terug]'); ok('Je had om 14:4' in pg.locator('#blad').inner_text(), 'en de route zegt dat je al weg had gemoeten'); pg.click('#blad [data-dicht]')
     t = tijd(pg, '15:40'); ok('haalt Alpendorf vandaag niet meer' in t and pg.locator('[data-terug]').count() == 0, 'echt te laat: bus of taxi')
     tijd(pg, '10:30'); pg.click('nav [data-tab=meer]'); pg.click('[data-kl=r]'); pg.click('[data-kl=z]'); pg.click('nav [data-tab=nu]'); t = pg.locator('#nu').inner_text(); shot(pg, '18-alleen-blauw'); ok('Met alleen blauw kom je niet terug in Alpendorf' in t and 'Met rood erbij wel' in t and 'taxi' not in t, 'alleen blauw: het ligt aan je keuze, niet aan de liften')
     # dalafdaling dicht, zoals bij dooi: overdag geen woord erover, 's middags terug met de gondel
     w = World(); w.status = json.loads(json.dumps(allopen)); [x.__setitem__('status', 'closed') for x in w.status['slopes'] if x['name'].startswith('36 ')]; pg = page(w, '2026-12-28T10:30:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Achterjet'); ok('Alpendorf.' not in ' '.join(pg.locator('.meld').all_inner_texts()), 'dalafdaling dicht, genoeg tijd: geen verhaal over de terugweg')
-    t = tijd(pg, '13:30'); ok(re.search(r'Ga uiterlijk om 14:[23]\d', t), 'eerder weg, want het laatste stuk gaat met de lift'); pg.click('[data-terug]'); shot(pg, '19-omlaag'); print(pg.locator('#blad').inner_text()[:900]); ok('Met de lift omlaag: G' in pg.locator('#blad').inner_text() and not pg.errors, f'terug met de lift omlaag {pg.errors}')
+    t = tijd(pg, '14:12'); ok(re.search(r'uiterlijk (om )?14:[23]\d', t, re.I), 'eerder weg, want het laatste stuk gaat met de lift'); pg.click('[data-terug]'); shot(pg, '19-omlaag'); print(pg.locator('#blad').inner_text()[:900]); ok('Met de lift omlaag: G' in pg.locator('#blad').inner_text() and not pg.errors, f'terug met de lift omlaag {pg.errors}')
     # 4. gps in de lift
     l = next(l for l in net['lifts'] if l['nm'] == 'Buchaubahn'); at = lambda f: {'latitude': l['g'][0][0] + (l['g'][-1][0] - l['g'][0][0]) * f, 'longitude': l['g'][0][1] + (l['g'][-1][1] - l['g'][0][1]) * f, 'accuracy': 12}
     w = World(); w.status = allopen; pg = page(w, '2026-12-28T11:00:00%2B01:00', geolocation=at(.3), permissions=['geolocation']); done(pg); pg.click('[data-gps]'); pg.wait_for_timeout(800); print(pg.locator('#nu h1').inner_text(), '|', pg.locator('#nu .kop').inner_text().replace('\n', ' / ')); pg.context.set_geolocation(at(.36)); pg.wait_for_timeout(1200)
     ok(pg.locator('#nu h1').inner_text() == 'Buchaubahn' and 'Herkend met gps' in pg.locator('#nu').inner_text(), 'gps herkent de Buchaubahn')
     pg.reload(); pg.wait_for_function("window.__pw.gps === 'aan'", timeout=15000); ok(pg.locator('#nu h1').inner_text() == 'Buchaubahn', 'na herstart gaat gps vanzelf weer aan')
-    pg.click('nav [data-tab=kaart]'); pg.wait_for_timeout(1200); ok(pg.locator('#map canvas').count() == 1, 'gps-stip op dezelfde tekenlaag, dus pistes en liften blijven aan te tikken'); k = pg.locator('#map').bounding_box(); n = 0
+    pg.click('nav [data-tab=kaart]'); pg.wait_for_selector('#map.voor', timeout=20000); pg.wait_for_timeout(300); ok(pg.locator('#map canvas').count() == 3, 'gps-stip op dezelfde tekenlaag, dus pistes en liften blijven aan te tikken'); k = pg.locator('#map').bounding_box(); n = 0
     for x in range(40, 380, 30):
         for y in range(80, int(k['height']) - 40, 60):
             if not n: pg.mouse.click(k['x'] + x, k['y'] + y); n += pg.locator('#blad[open]').count()
     ok(n == 1, 'tik op de kaart opent een piste of lift, ook met gps aan')
-    pg = page(w, '2026-12-28T11:00:00%2B01:00', geolocation=at(.4), permissions=['geolocation']); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Achterjet'); pg.click('nav [data-tab=kaart]'); pg.click('#plek'); pg.wait_for_function(f"window.__kaart()?.getZoom() === 15 && window.__kaart().distance(window.__kaart().getCenter(), [{at(.4)['latitude']}, {at(.4)['longitude']}]) < 60", timeout=8000); ok(True, 'mijn plek op de kaart'); pg.click('nav [data-tab=nu]'); ok(pg.locator('#nu h1').inner_text() == 'Achterjet', 'zelf gekozen lift blijft staan'); pg.click('#nu [data-kies]'); pg.click('#blad [data-gps]'); pg.wait_for_function("document.querySelector('#nu h1').innerText === 'Buchaubahn'", timeout=8000); ok(not pg.errors, f'via Wijzig weer op gps {pg.errors}')
+    pg = page(w, '2026-12-28T11:00:00%2B01:00', geolocation=at(.4), permissions=['geolocation']); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Achterjet'); pg.click('nav [data-tab=kaart]'); pg.click('#plek'); pg.wait_for_function(f"window.__kaart()?.getZoom() === 15 && window.__kaart().distance(window.__kaart().getCenter(), window.__plek([{at(.4)['latitude']}, {at(.4)['longitude']}])) < 60", timeout=8000); ok(True, 'mijn plek op de kaart'); pg.click('nav [data-tab=nu]'); ok(pg.locator('#nu h1').inner_text() == 'Achterjet', 'zelf gekozen lift blijft staan'); pg.click('#nu [data-kies]'); pg.click('#blad [data-gps]'); pg.wait_for_function("document.querySelector('#nu h1').innerText === 'Buchaubahn'", timeout=8000); ok(not pg.errors, f'via Wijzig weer op gps {pg.errors}')
     VEEG = "d => { for (const [n, y] of [['touchstart', 300], ['touchmove', 300 + d], ['touchend', 300 + d]]) document.querySelector('.bkop h1').dispatchEvent(Object.assign(new Event(n, { bubbles: true }), { touches: [{ clientY: y }], changedTouches: [{ clientY: y }] })); }"
     pg.click('#nu [data-kies]'); pg.evaluate(VEEG, 30); een = pg.locator('#blad[open]').count(); pg.evaluate(VEEG, 120); ok(een == 1 and pg.locator('#blad[open]').count() == 0, 'omlaag vegen sluit het blad, een klein stukje niet')
     # 5. zonder bronnen
@@ -115,7 +118,7 @@ with sync_playwright() as p:
     w = World(); w.status = allopen; s1 = serve(ROOT); url = f'http://127.0.0.1:{s1.server_port}/?nu=2026-12-'; pg = eigen(url + '28T11:00:00%2B01:00', w); s1.shutdown(); s1.server_close(); w.offline = True   # de server is nu echt weg
     pg.goto(url + '29T11:00:00%2B01:00'); pg.wait_for_selector('#nu h1', timeout=15000); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); t = pg.locator('#nu').inner_text()
     ok(pg.locator('.kaartje').count() == 3 and 'De liftstand is van vrijdag 09:41' in t, 'zonder bereik start de app met de laatste liftstand, en zegt dat die oud is'); ok('nog niet berekend' not in t, 'zon voor morgen, zonder bereik berekend')
-    pg.click('nav [data-tab=kaart]'); pg.wait_for_selector('#map img.leaflet-image-layer', timeout=15000); ok(pg.locator('#map canvas').count() > 0 and not pg.errors, f'kaart werkt offline {pg.errors}')
+    pg.click('nav [data-tab=kaart]'); pg.wait_for_selector('#map.voor', timeout=15000); ok(pg.locator('#map canvas').count() == 3 and not pg.errors, f'kaart werkt offline {pg.errors}')
     # 8. nieuwe versie: de eerste keer nog helemaal oud, de keer daarna helemaal nieuw
     with tempfile.TemporaryDirectory() as d:
         for f in ('index.html', 'app.css', 'sw.js', 'manifest.webmanifest', 'js', 'data', 'vendor', 'icons', 'tools'): (shutil.copytree if (ROOT / f).is_dir() else shutil.copy)(ROOT / f, Path(d) / f)
@@ -127,5 +130,21 @@ with sync_playwright() as p:
             if V() != old and len(V()) == 1: break
             pg.wait_for_timeout(100)
         pg.goto(url); done(pg); ok(one == (False, False) and now() == (True, True) and not pg.errors, f'nieuwe versie komt binnen, oud en nieuw lopen niet door elkaar {one} {now()} {pg.errors}'); s2.shutdown()
+    # 9. pistekaart: van voren is de standaard, van boven een laag erbij. De zon loopt mee en alles blijft aan te tikken
+    w = World(); w.status = allopen; pg = page(w, '2026-12-28T11:00:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Flying Mozart 2'); pg.click('nav [data-tab=kaart]'); pg.wait_for_selector('#map.voor', timeout=20000); pg.wait_for_timeout(300); shot(pg, '24-pistekaart')
+    PLEK = "nm => { const m = window.__kaart(), l = window.__pw.net.lifts.find(l => l.nm === nm), [a, b] = [l.k2[0], l.k2.at(-1)].map(p => m.latLngToContainerPoint(p)); return [a.x, a.y, b.x, b.y]; }"
+    a = pg.evaluate(PLEK, 'Flying Mozart 2'); alp, fl = pg.evaluate(PLEK, 'Gondel Alpendorf'), pg.evaluate(PLEK, 'Achterjet'); ok(a[3] < a[1] and fl[0] < a[0] < alp[0], 'bergstation boven dalstation, Flachau links en Alpendorf rechts, zoals op de borden')
+    ok(pg.locator('#map canvas').count() == 3, 'tekening, zonlaag en één laag met lijnen'); k = pg.locator('#map').bounding_box(); pg.mouse.click(k['x'] + (a[0] + 3 * a[2]) / 4, k['y'] + (a[1] + 3 * a[3]) / 4); ok(pg.locator('#blad[open]').count() == 1, 'tik op de getekende kaart opent een lift of piste'); pg.click('#blad [data-dicht]')
+    ZON = "() => { const c = document.querySelectorAll('#map canvas')[1], d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 0; i < d.length; i += 404) s += d[i]; return [c.width, s]; }"
+    z = [pg.evaluate(ZON)]; pg.evaluate("() => { const u = document.getElementById('uur'); u.value = 13; u.dispatchEvent(new Event('input', { bubbles: true })); }"); pg.wait_for_timeout(700); z.append(pg.evaluate(ZON)); ok(z[0] != z[1] and z[0][0] > 500, f'zon en schaduw schuiven mee {z}')
+    pg.click('#speel'); pg.wait_for_function("document.getElementById('klok').value === '16:30' && document.getElementById('speel').getAttribute('aria-label') === 'Speel de dag af'", timeout=20000); ok(True, 'de dag afspelen stopt vanzelf aan het eind')
+    pg.click('[data-laag=boven]'); pg.wait_for_selector('#map img.leaflet-image-layer', timeout=10000); shot(pg, '25-van-boven'); a = pg.evaluate(PLEK, 'Achterjet'); ok(pg.locator('#map.voor').count() == 0 and pg.locator('#map canvas').count() == 1, 'de kaart van boven als laag'); pg.reload(); pg.wait_for_selector('#nu h1'); done(pg); pg.click('nav [data-tab=kaart]'); pg.wait_for_selector('#map img.leaflet-image-layer', timeout=15000); ok(pg.locator('[data-laag=boven]').get_attribute('aria-pressed') == 'true', 'de gekozen laag blijft bewaard'); pg.click('[data-laag=voor]'); pg.wait_for_selector('#map.voor', timeout=20000); ok(pg.locator('#map img.leaflet-image-layer').count() == 0 and not pg.errors, f'en terug {pg.errors}'); pg.close()
+    # 10. webcam: telt met het tijdstip van het beeld, en alleen als het vers is
+    cam = lambda weer, uur, dal=False: {'reeks': [{'beeld': f'2026-12-28T{uur}:00Z', 'weer': weer, 'dalmist': dal}]}
+    def met(c, wolk=20):
+        w = World(); w.status = allopen; w.weather = weather(wolk); w.camera = c; pg = page(w, '2026-12-28T11:00:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Flying Mozart 2'); pg.wait_for_timeout(200); return pg, pg.locator('#nu').inner_text()
+    pg, t = met(cam('mist', '09:50')); shot(pg, '26-webcam-mist'); ok('Mist of lage wolken op de berg' in t and 'webcam 10:50' in t and 'Bewolkt, weinig zon' in t, 'webcam ziet mist: dan geen verhaal over zon, ook al zegt het weerbericht van wel'); ok('% zon' not in t and 'Volop zon' not in t, 'ook niet bij de lagere pistes'); pg.close()
+    pg, t = met(cam('zon', '09:50', True), 95); shot(pg, '27-webcam-zon'); ok('Zon op de berg, mist in het dal' in t and '% zon' in t + ' % zon' * ('Volop zon' in t) and 'volgens het weerbericht' not in t, 'webcam ziet zon boven de mist'); ok(not pg.errors, f'geen fouten {pg.errors}'); pg.close()
+    pg, t = met(cam('zon', '08:30'), 95); ok('webcam' not in t and 'Bewolkt' in t and 'volgens het weerbericht' in t, 'een beeld van anderhalf uur oud telt niet meer'); pg.close()
     b.close()
 print('schermtest geslaagd')
