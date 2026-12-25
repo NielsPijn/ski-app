@@ -19,6 +19,7 @@ Open de link in Safari, tik op Deel en kies **Zet op beginscherm**. Open de app 
 python3 -m http.server 8000          # en open http://localhost:8000
 node test/core.test.mjs              # rekenregels, met -v zie je alle voorstellen
 python3 test/scherm_test.py          # schermtest (Playwright, numpy en Pillow nodig)
+BROWSER=webkit python3 test/scherm_test.py   # hetzelfde in de motor van Safari
 ```
 
 Een ander tijdstip bekijken: `?nu=2026-12-28T12:00:00%2B01:00` achter de link.

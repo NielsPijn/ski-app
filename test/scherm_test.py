@@ -1,6 +1,7 @@
 """Schermtest met Playwright. Kaarttegels en weer zijn nagemaakt, de liftstand is echt (25-12-2026 09:41).
-python3 test/scherm_test.py [map voor schermafbeeldingen]"""
-import functools, http.server, io, json, math, re, sys, threading, datetime
+python3 test/scherm_test.py [map voor schermafbeeldingen]
+BROWSER=webkit test in de motor van Safari (eerst: playwright install webkit). CHROME=/pad/naar/chrome gebruikt een eigen Chrome."""
+import functools, http.server, io, json, math, os, re, sys, threading, datetime
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -37,7 +38,7 @@ def shot(pg, n):
     if SHOTS: pg.screenshot(path=str(SHOTS / f'{n}.png'), full_page=False)
 def ok(c, m): assert c, m; print('ok ', m)
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = getattr(p, os.environ.get('BROWSER', 'chromium')).launch(**({'executable_path': os.environ['CHROME']} if os.environ.get('CHROME') else {}))
     def page(world, nu, scheme='light', **k):
         c = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, color_scheme=scheme, locale='nl-NL', timezone_id='Europe/Amsterdam', **k); pg = c.new_page(); pg.errors = []
         pg.on('pageerror', lambda e: pg.errors.append(str(e))); c.route('**/*', world); pg.goto(f'{URL}?test&nu={nu}'); pg.wait_for_selector('#nu h1'); return pg
@@ -65,5 +66,11 @@ with sync_playwright() as p:
     w = World(); w.offline = True; pg = page(w, '2026-12-28T11:00:00%2B01:00'); pg.wait_for_timeout(1500); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); t = pg.locator('#nu').inner_text(); shot(pg, '12-offline'); ok('ik weet niet wat open is' in t and pg.locator('.kaartje').count() >= 1, 'zonder bronnen eerlijk en bruikbaar'); ok(not pg.errors, f'geen fouten {pg.errors}')
     # 6. 's avonds
     w = World(); pg = page(w, '2026-12-27T21:00:00%2B01:00'); done(pg); shot(pg, '13-avond'); ok('vooruitblik voor maandag' in pg.locator('#nu').inner_text(), 'vooruitblik in de avond')
+    # 7. echt zonder bereik: de service worker moet de hele app uit het geheugen halen
+    if os.environ.get('BROWSER', 'chromium') == 'chromium':
+        w = World(); w.status = allopen; c = b.new_context(viewport={'width': 390, 'height': 844}, locale='nl-NL'); pg = c.new_page(); pg.errors = []; pg.on('pageerror', lambda e: pg.errors.append(str(e))); c.route('**/*', w)
+        pg.goto(f'{URL}?nu=2026-12-28T11:00:00%2B01:00'); pg.wait_for_function('navigator.serviceWorker.controller && window.__pw.files[0]', timeout=30000); pg.wait_for_timeout(800)
+        c.set_offline(True); w.offline = True; pg.reload(); pg.wait_for_selector('#nu h1', timeout=15000); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); t = pg.locator('#nu').inner_text()
+        ok(pg.locator('.kaartje').count() == 3 and 'Liftstand van' in t, 'zonder bereik start de app met de laatste liftstand'); pg.click('nav [data-tab=kaart]'); pg.wait_for_timeout(800); ok(pg.locator('#map canvas').count() > 0 and not pg.errors, f'kaart werkt offline {pg.errors}')
     b.close()
 print('schermtest geslaagd')
