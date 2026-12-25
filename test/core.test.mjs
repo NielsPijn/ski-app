@@ -83,6 +83,20 @@ test('gps herkent de lift waarin je omhoog gaat', () => {
   log('lift herkend', ok, 'van', tot); assert(ok >= tot - 2);
 });
 test('lunch: bereikbare hutten met reistijd', () => { const c = ctx(openAll, 720), r = C.lunch(net, net.lifts[L('Buchaubahn')].s.at(-1), c).sort((a, b) => a.min - b.min); log(r.slice(0, 12).map(x => `${x.h.nm} ${x.min.toFixed(0)} min, ${x.lifts} lift, ${x.h.svc}`)); assert(r.length > 8 && r[0].min < 15); });
+const H = nm => { const h = net.huts.find(x => x.nm === nm); assert(h, nm); return h; };
+test('hutten: wat we weten heeft een bron, en Lisa Alm en Almstadl staan op hun plek', () => {
+  for (const h of net.huts) { if (['svc', 'eten', 'ff', 'partner', 'prijs', 'open'].some(k => h[k])) assert(h.src?.length, h.nm + ' zonder bron'); if (h.prijs) assert(/^20\d\d/.test(h.kaart), h.nm + ' zonder datum van de menukaart'); if (h.svc) assert(['tafel', 'zelf', 'beide'].includes(h.svc), h.nm); if (h.open) assert(!h.dicht || /dicht|behalve/.test(h.open), h.nm); }
+  for (const [nm, m, no] of [['Almstadl', 1666, '17'], ['Lisa Alm', 1520, '6'], ['Auhofalm', null, '17'], ['Strassalm', 1530, '31']]) { const h = H(nm); assert.equal(net.trails[h.t[0]].no, no, nm); assert(m == null || Math.abs(h.m - m) <= 20, `${nm} ${h.m} m`); }
+  const c = ctx(openAll, 720), near = (lift, nm) => C.lunch(net, net.lifts[L(lift)].s.at(-1), c).find(x => x.h.nm === nm)?.min; log('Almstadl', near('Flying Mozart 2', 'Almstadl'), 'Lisa Alm', near('Spacejet 2', 'Lisa Alm')); assert(near('Flying Mozart 2', 'Almstadl') < 12 && near('Spacejet 2', 'Lisa Alm') < 12);
+  assert(!net.huts.some(h => /Oberga/.test(h.nm)), 'Obergassalm is alleen in de zomer open');
+});
+test('hutten: rustdagen, en goed eten met bediening staat bovenaan', () => {
+  const d = (nm, day) => C.hutClosed(H(nm), day);
+  assert.equal(d('Grafenbergalm', '2026-12-31'), 'hut'); assert.equal(d('Grafenbergalm', '2026-12-27'), ''); assert.equal(d('Sonnalm', '2026-12-28'), ''); assert.equal(d('Sonnalm', '2027-01-11'), 'hut'); assert.equal(d('Sonnalm', '2027-01-04'), '');
+  assert.equal(d('Latschenhof', '2026-12-28'), 'osm'); assert.equal(d('Latschenhof', '2026-12-27'), ''); assert.equal(d('PuraAlm', '2026-12-28'), ''); assert.equal(C.hutClosed({ oh: 'Mo-Su,PH 08:00-18:00' }, '2026-12-27'), ''); assert.equal(C.hutClosed({ oh: '09:30-24:00' }, '2026-12-27'), '');
+  const day = '2026-12-27', s = (nm, x = {}) => C.hutScore(H(nm), { day, min: 10, ...x }), order = ['Lisa Alm', 'Kogelalm', 'Berggasthof Höllenstein', 'Ansitz', 'Franzl Alm', 'Gondl Stubn'].map(nm => s(nm)); log(order); assert(order.every((x, i) => !i || order[i - 1] > x));
+  assert.equal(C.priceNow(H('Almstadl'), day), 18.2); assert.equal(C.priceNow(H('Griessenkarhaus'), day), null, 'menukaart uit 2024 telt niet mee'); assert(C.hutScore(H('Grafenbergalm'), { day: '2026-12-31', min: 1 }) < s('Franzl Alm', { min: 40 }), 'dichte hut onderaan');
+});
 test('offline: alles staat in sw.js en de versie hoort bij de inhoud', () => {
   const at = p => new URL('../' + p, import.meta.url), html = readFileSync(at('index.html'), 'utf8'), used = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map(m => m[1]), mods = ['js/app.js', 'js/core.js', 'js/terrain.js'].flatMap(f => [...readFileSync(at(f), 'utf8').matchAll(/from '\.\/(.+?)'/g)].map(m => 'js/' + m[1]));
   for (const f of [...used, ...mods, 'data/net.json']) assert(APP.includes(f), f + ' ontbreekt in APP'); for (const f of APP) assert(f === './' || existsSync(at(f)), f); assert.equal(now, want, 'draai node tools/versie.mjs');

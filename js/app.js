@@ -81,7 +81,7 @@ const shut = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} en ${a.at(-1)} zi
 const uniq = a => [...new Set(a)];
 const stepList = st => `<ol class="st">${st.map(s => s.t === 'p' ? `<li>${badge(s)}<span>${esc(s.nm || 'Piste')} <span class="mut">${km(s.len)}</span></span></li>` : s.t === 'l' ? `<li class="l">Lift: ${esc(s.nm)}${S.st.lift[s.i] === 'unknown' ? ' <span class="mut">(status onbekend)</span>' : ''}</li>` : `<li>Stukje lopen, ${s.len} m</li>`).join('')}</ol>`;
 const title = o => { const p = o.steps.filter(s => s.t === 'p'), big = p.filter(s => s.len > .12 * o.len); return uniq((big.length ? big : p).map(s => s.nm || KL[s.d] + 'e piste')).slice(0, 3).join(', '); };
-function sheet(html, on) { $('bladin').innerHTML = html + '<div class="rij"><button data-dicht>Sluiten</button></div>'; on?.($('bladin')); if (!$('blad').open) $('blad').showModal(); $('blad').scrollTop = 0; }
+function sheet(html, on) { $('bladin').innerHTML = html + '<div class="rij"><button data-dicht>Sluiten</button></div>'; on?.($('bladin')); if (!$('blad').open) $('blad').showModal(); $('bladin').focus({ preventScroll: true }); $('blad').scrollTop = 0; }
 const closeSheet = () => $('blad').open && $('blad').close();
 $('blad').addEventListener('click', e => { if (e.target === $('blad') || e.target.closest('[data-dicht]')) closeSheet(); });
 
@@ -165,38 +165,57 @@ function routeHome() {
 }
 
 // ---------- tab Lunch ----------
-const SV = { tafel: 'Bediening aan tafel', beide: 'Bediening aan tafel én zelfbediening', zelf: 'Zelfbediening' };
-const DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'], NLD = { Mo: 'ma', Tu: 'di', We: 'wo', Th: 'do', Fr: 'vr', Sa: 'za', Su: 'zo', PH: 'feestdagen' };
-function closedToday(oh) { if (!oh) return false; const d = new Date(S.now.day + 'T12:00').getDay(), k = oh.split(' ')[0].split(','); const hit = k.some(x => { const [a, b] = x.split('-').map(y => DAYS.indexOf(y)); return b == null ? a === d : a < 0 ? false : a <= b ? d >= a && d <= b : d >= a || d <= b; }); return /^[A-Z][a-z]/.test(oh) && !hit; }
+const SV = { tafel: 'Bediening aan tafel', beide: 'Bediening én zelfbediening', zelf: 'Zelfbediening' };
+const NLD = { Mo: 'ma', Tu: 'di', We: 'wo', Th: 'do', Fr: 'vr', Sa: 'za', Su: 'zo', PH: 'feestdagen' }, MND = 'januari februari maart april mei juni juli augustus september oktober november december'.split(' ');
+const euro = n => '€\u00a0' + n.toFixed(2).replace('.', ','), up = s => s[0].toUpperCase() + s.slice(1);
+const datum = d => { const [y, m, t] = d.split('-'); return [t && +t, m && MND[m - 1], y].filter(Boolean).join(' '); };                 // '2026-11' wordt november 2026
+const DICHT = { hut: 'Vandaag dicht', osm: 'Vandaag dicht volgens OpenStreetMap' };
 let huts = [];
-function hutInfo(x, c, tab) {
+function hutInfo(x, tab) {
   const h = x.h, svc = S.svc[h.nm] || h.svc, f = Math.round(frameAt(S.now.min + x.min)); let sun = null, txt = 'Zon: nog niet berekend';
   if (tab) { const v = k => tab.huts[x.i * N + k]; sun = !!v(f); if (sun) { let e = f; while (e + 1 < N && v(e + 1)) e++; txt = e >= N - 2 ? 'Zon tot het eind van de middag' : 'Zon tot ongeveer ' + hm(480 + (e + 1) * 30); } else { let e = f; while (e < N && !v(e)) e++; txt = e < N ? 'Nu schaduw, zon vanaf ' + hm(480 + e * 30) : 'Schaduw'; } }
-  const w = weather(S.net.nodes[h.n][2], S.now.min + x.min); if (w?.cloud > .8) { txt = 'Bewolkt'; }
-  const score = ({ tafel: 3, beide: 2.6, zelf: -1 }[svc] ?? 1) + (sun ? 1.6 : 0) * (1 - .8 * (w?.cloud ?? 0)) - x.min / 12 + (h.music && S.lunch.has('muziek') ? 1 : 0) - (h.bar ? 1.2 : 0) - (closedToday(h.oh) ? 4 : 0);
-  return { ...x, svc, sun, txt, score };
+  const w = weather(h.m, S.now.min + x.min); if (w?.cloud > .8) { txt = 'Bewolkt'; }
+  return { ...x, svc, sun, txt, dicht: DICHT[C.hutClosed(h, S.now.day)], score: C.hutScore(h, { day: S.now.day, min: x.min, svc, sun, cloud: w?.cloud, music: S.lunch.has('muziek') }) };
+}
+function hutLine(x) {
+  const h = x.h, p = C.priceNow(h, S.now.day), r = [SV[x.svc], C.goodFood(h) && 'goed eten', p && 'schnitzel ' + euro(p)].filter(Boolean).join(', ');
+  return [r && up(r), x.svc ? '' : 'Bediening: weet ik niet', S.lunch.has('muziek') && h.muz && 'Muziek: ' + h.muz].filter(Boolean).join('. ');
 }
 function renderLunch() {
   const el = $('lunch');
   if (!S.loc) { el.innerHTML = '<h1>Lunch</h1><p>Kies eerst op het tabblad Nu in welke lift je zit. Dan weet ik welke hutten je kunt bereiken.</p><div class="rij"><button data-kies>Kies je lift</button></div>'; return; }
-  const c = ctx(), tab = sunTable(S.now.day), F = S.lunch;
-  const all = C.lunch(S.net, C.startOf(S.net, S.loc), c).map(x => hutInfo(x, c, tab)).sort((a, b) => b.score - a.score);
-  huts = all.filter(x => (!F.has('bediening') || x.svc === 'tafel' || x.svc === 'beide') && (!F.has('zon') || x.sun) && (!F.has('muziek') || x.h.music) && (!F.has('dichtbij') || x.min <= 15) && !(x.h.bar && !F.has('muziek')));
+  const tab = sunTable(S.now.day), F = S.lunch;
+  const all = C.lunch(S.net, C.startOf(S.net, S.loc), ctx()).map(x => hutInfo(x, tab)).sort((a, b) => b.score - a.score);
+  huts = all.filter(x => (!F.has('bediening') || x.svc === 'tafel' || x.svc === 'beide') && (!F.has('zon') || x.sun) && (!F.has('muziek') || x.h.muz) && (!F.has('dichtbij') || x.min <= 15) && !(x.h.bar && !F.has('muziek')));
   const unk = all.filter(x => !x.svc && !x.h.bar).length;
   el.innerHTML = `<h1>Lunch</h1><p class="mut">Vanaf ${esc(S.loc.kind === 'lift' ? S.net.lifts[S.loc.i].nm : 'je plek')}, gerekend vanaf ${hm(S.now.min)}</p>
     <div class="rij" role="group" aria-label="Filter hutten">${[['bediening', 'Bediening'], ['zon', 'Zon'], ['muziek', 'Muziek'], ['dichtbij', 'Binnen 15 min']].map(([k, n]) => `<button data-lf="${k}" aria-pressed="${F.has(k)}">${n}</button>`).join('')}</div>
-    ${huts.slice(0, 12).map((x, i) => `<button class="hut" data-hut="${i}"><span class="r"><b>${esc(x.h.nm)}</b><span>${Math.max(1, Math.round(x.min))} min</span></span><span>${x.svc ? SV[x.svc] : 'Bediening: weet ik niet'}</span><br><span class="mut">${x.txt}${x.lifts ? `, ${x.lifts} ${x.lifts > 1 ? 'liften' : 'lift'}` : ', zonder lift'}${closedToday(x.h.oh) ? ', vandaag dicht volgens OpenStreetMap' : ''}</span></button>`).join('') || '<div class="kaartje"><p>Geen hut die aan alles voldoet.</p></div>'}
-    <p class="mut">${unk ? `Van ${unk} bereikbare hutten weet ik niet of er bediening is. Ben je er geweest? Tik de hut aan en vul het in, dan onthoudt de app het.` : ''} Ook met bediening, maar niet op mijn kaart: Lisa Alm (Flachau) en Almstadl (aan piste 17).</p>${standLine()}`;
+    ${huts.slice(0, S.alleHutten ? 99 : 3).map((x, i) => `<button class="hut" data-hut="${i}"><span class="r"><b>${esc(x.h.nm)}</b><span>${Math.max(1, Math.round(x.min))} min</span></span><span>${esc(hutLine(x))}</span><br><span class="mut">${x.txt}${x.lifts ? `, ${x.lifts} ${x.lifts > 1 ? 'liften' : 'lift'}` : ', zonder lift'}</span>${x.dicht ? `<br><span class="dicht">${x.dicht}</span>` : ''}</button>`).join('') || '<div class="kaartje"><p>Geen hut die aan alles voldoet.</p></div>'}
+    ${huts.length > 3 ? `<div class="rij"><button data-hutten>${S.alleHutten ? 'Minder tonen' : `Alle ${huts.length} hutten`}</button></div>` : ''}
+    ${unk && S.alleHutten ? `<p class="mut">Van ${unk} bereikbare hutten weet ik niet of er bediening is. Ben je er geweest? Tik de hut aan en vul het in, dan onthoudt de app het.</p>` : ''}${standLine()}`;
 }
 function hutSheet(x) {
   const h = x.h, st = C.steps(S.net, x.last != null && !x.path.some(e => e.t === 'p' && e.i === x.last) ? [...x.path, { t: 'p', i: x.last }] : x.path), oh = h.oh?.replace(/Mo|Tu|We|Th|Fr|Sa|Su|PH/g, d => NLD[d]);
-  sheet(`<h1>${esc(h.nm)}</h1><p>${x.svc ? SV[x.svc] + '.' : 'Ik weet niet of hier bediening is.'}${h.note ? ` ${esc(h.note)}.` : ''}</p><p class="mut">${x.txt}. ${S.net.nodes[h.n][2]} m hoog.${oh ? ` Open volgens OpenStreetMap: ${esc(oh)}.` : ''}${h.src ? ` Bron: ${esc(h.src)}.` : ''}${h.about ? ' De plek is bij benadering.' : ''}</p>
-    <h3>Hoe kom je er?</h3><p>Ongeveer ${Math.max(1, Math.round(x.min))} min, zonder wachtrijen.</p>${st.length ? stepList(st) : '<p>Hij ligt vlak bij het bergstation.</p>'}
+  const rows = Object.entries({
+    Bediening: x.svc ? [{ tafel: 'aan tafel', beide: 'deels aan tafel, deels zelf halen', zelf: 'zelf halen' }[x.svc] + (x.svc !== h.svc ? ' volgens jou' : ''), x.svc === h.svc && h.hoe] : ['weet ik niet'],
+    Eten: [h.eten, h.ff && `${h.ff} van 100 punten in de Falstaff Hüttenguide 2025`, h.partner && 'Genusspartner van Ski amadé: gekeurd op streekkeuken en wijn'],
+    Prijs: [h.prijs && `Wiener schnitzel ${euro(h.prijs)} op de menukaart van ${datum(h.kaart)}`],
+    Muziek: [h.muz], Open: [x.dicht, h.open || oh && oh + ' volgens OpenStreetMap'],
+  }).map(([k, v]) => [k, v.filter(Boolean)]), weg = rows.filter(r => !r[1].length).map(([k]) => ({ Eten: 'hoe het eten is', Open: 'openingstijden' }[k] || k.toLowerCase()));
+  sheet(`<h1>${esc(h.nm)}</h1><p class="mut">${x.txt}. Ongeveer ${h.m} m hoog.${h.about ? ' De plek is bij benadering.' : ''}</p>
+    <dl>${rows.filter(r => r[1].length).map(([k, v]) => `<dt>${k}</dt><dd>${v.map(t => esc(up(t)) + '.').join(' ')}</dd>`).join('')}</dl>
+    <p class="mut">${weg.length ? `Weet ik niet: ${weg.join(', ')}. ` : ''}${h.src ? `Bron: ${esc(h.src.join(', '))}, bekeken op ${datum(S.net.gezien)}.` : ''}</p>
+    <h3>Hoe kom je er?</h3>${x.min == null ? `<p>${S.loc ? 'Vanaf hier vind ik geen open route op ski\'s.' : 'Kies op het tabblad Nu in welke lift je zit, dan reken ik het uit.'}</p>` : `<p>Ongeveer ${Math.max(1, Math.round(x.min))} min, zonder wachtrijen.</p>${st.length ? stepList(st) : '<p>Hij ligt vlak bij het bergstation.</p>'}`}
     <h3>Hoe is de bediening?</h3><div class="rij">${[['tafel', 'Aan tafel'], ['zelf', 'Zelf halen'], ['beide', 'Allebei']].map(([k, n]) => `<button data-svc="${k}" aria-pressed="${x.svc === k}">${n}</button>`).join('')}</div>
     <div class="rij"><button data-toon>Op de kaart</button>${/^https?:/.test(h.web || '') ? `<a href="${esc(h.web)}" target="_blank" rel="noopener">Website</a>` : ''}</div>`, b => {
-    b.querySelectorAll('[data-svc]').forEach(k => k.onclick = () => { S.svc[h.nm] = k.dataset.svc; store.set('svc', S.svc); closeSheet(); renderLunch(); });
+    b.querySelectorAll('[data-svc]').forEach(k => k.onclick = () => { S.svc[h.nm] = k.dataset.svc; store.set('svc', S.svc); closeSheet(); render(); });
     b.querySelector('[data-toon]').onclick = () => { S.hl = x.last != null ? [...x.path, { t: 'p', i: x.last }] : x.path; closeSheet(); show('kaart'); map?.setView([h.lat, h.lon], 14); };
   });
+}
+// Een hut aangetikt op de kaart: dezelfde uitleg, met de route als er een is
+function hutOnMap(i) {
+  const h = S.net.huts[i], x = S.loc && C.lunch(S.net, C.startOf(S.net, S.loc), ctx(), { max: 600 }).find(r => r.i === i), k = hutInfo(x || { i, h, min: 0, path: [], last: null }, sunTable(S.now.day));
+  hutSheet(x ? k : { ...k, min: null });
 }
 
 // ---------- tab Kaart ----------
@@ -209,7 +228,7 @@ function initMap() {
   S.net.trails.forEach((t, i) => { lines[i] = L.polyline(t.g, { renderer: ren, color: COL[t.d], weight: 4 }).on('click', () => pisteSheet(i)).addTo(map); const k = t.no + t.d; if (t.no && (!best[k] || best[k].len < t.len)) best[k] = t; });
   S.net.lifts.forEach((l, i) => { liftL[i] = L.polyline(l.g, { renderer: ren, weight: 3 }).on('click', () => liftSheet(i)).addTo(map); });
   for (const t of Object.values(best)) L.marker(t.g[t.g.length >> 1], { interactive: false, icon: L.divIcon({ className: 'lab p', html: `<span style="background:${COL[t.d]}">${esc(t.no)}</span>` }) }).addTo(map);
-  for (const h of S.net.huts) if (!h.bar) L.circleMarker([h.lat, h.lon], { renderer: ren, radius: 6, color: '#111', weight: 1.5, fillColor: '#ffc72c', fillOpacity: 1 }).bindTooltip(esc(h.nm), { permanent: false }).addTo(map);
+  S.net.huts.forEach((h, i) => { if (!h.bar) L.circleMarker([h.lat, h.lon], { renderer: ren, radius: 6, color: '#111', weight: 1.5, fillColor: '#ffc72c', fillOpacity: 1 }).on('click', () => hutOnMap(i)).addTo(map); });
   S.net.lifts.forEach((l, i) => { const a = l.g[0], b = l.g.at(-1); l.lab = L.marker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], { interactive: false, icon: L.divIcon({ className: 'lab lift', html: `<span>${esc(l.nm)}</span>` }) }).addTo(map); });
 }
 async function renderMap() {
@@ -252,6 +271,7 @@ function renderMeer() {
     <p><b>Rijen</b> zijn niet gemeten. De app zegt alleen waar een rij aannemelijk is en waarom. Hij noemt nooit wachttijden.</p>
     <p><b>Zon</b> volgt uit de zonnestand en een hoogtemodel. Bomen en gebouwen tellen niet mee.</p>
     <p><b>Sneeuw</b> is een schatting uit temperatuur, neerslag, bewolking en zon.</p>
+    <p><b>Goed eten</b> bij een hut betekent: 85 punten of meer in de Falstaff Hüttenguide 2025, of Genusspartner van Ski amadé. Tik een hut aan voor de bronnen.</p>
     <p><b>De terugweg</b> is gerekend met rustig skiën, ${C.RULES.waitSafe} minuten wachten per lift en sluiting om 16:00. De app begint er pas over als je minder dan ${C.RULES.warn} minuten speling hebt, of als er iets dicht is.</p>
     <p><b>Lawines:</b> deze app is alleen voor geopende pistes. Kijk voor alles daarbuiten op <a href="https://lawine.salzburg.at/en" target="_blank" rel="noopener">het officiële lawinebulletin</a>.</p>
     <h3>Bronnen</h3><p class="mut">Pistes, liften en hutten: © OpenStreetMap contributors en OpenSkiData, via SlopePlan open data (ODbL). Liftstand: LiftRadar, liftradar.eu (CC BY 4.0). Weer: Open-Meteo.com (CC BY 4.0). Hoogtes: Terrain Tiles op AWS. Kaart: Leaflet.</p>`;
@@ -293,6 +313,7 @@ document.addEventListener('click', e => {
   else if ('terug' in d) routeHome();
   else if (d.lf) { toggle(S.lunch, d.lf, 'lunch'); renderLunch(); }
   else if (d.hut) hutSheet(huts[d.hut]);
+  else if ('hutten' in d) { S.alleHutten = !S.alleHutten; renderLunch(); }
   else if (d.kl) { S.allow[d.kl] = S.allow[d.kl] === false; if (!Object.values(S.allow).some(Boolean)) S.allow[d.kl] = true; store.set('allow', S.allow); recompute(); renderMeer(); }
   else if ('wis' in d) { if (d.zeker) { S.done.clear(); store.set('done', []); renderMeer(); } else { d.zeker = 1; b.textContent = 'Zeker weten? Tik nog een keer'; } }
   else if ('ververs' in d) { b.textContent = 'Bezig…'; refresh(true); }

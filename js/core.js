@@ -11,6 +11,7 @@ export const RULES = {
   ski: 4.5, skiSlow: 3.2,                                   // m/s, gemiddeld inclusief korte stops
   wait: 2, waitSafe: 6,                                     // min per lift: routes en veilige terugweg
   warn: 75,                                                 // pas over de terugweg beginnen onder deze speling (min)
+  schnitzel: 20.5,                                          // euro, gemiddeld op een skihut volgens de Schnitzel-Index 2025/26 van Snowplaza
 };
 
 // ---------- netwerk ----------
@@ -242,17 +243,34 @@ export function rank(net, list, focus = new Set()) {
 }
 
 // ---------- hutten ----------
+const WD = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+// Is de hut op deze dag dicht? 'hut' = zegt de hut zelf, 'osm' = volgens OpenStreetMap ("Tu-Su 09:00-17:00"), '' = niet dat ik weet.
+export function hutClosed(h, day) {
+  const d = new Date(day + 'T12:00Z').getUTCDay();
+  if (h.open || h.dicht) return (h.dicht || []).some(x => x === d || x === day) ? 'hut' : '';
+  if (!/^[A-Z][a-z]/.test(h.oh || '')) return '';
+  return h.oh.split(' ')[0].split(',').some(x => { const [a, b = a] = x.split('-').map(y => WD.indexOf(y)); return a >= 0 && (a <= b ? d >= a && d <= b : d >= a || d <= b); }) ? '' : 'osm';
+}
+// De prijs telt alleen mee met een menukaart van dit of vorig jaar, eten alleen als een ander het beoordeelde.
+export const priceNow = (h, day) => h.prijs && day.slice(0, 4) - h.kaart.slice(0, 4) < 2 ? h.prijs : null;
+export const goodFood = h => !!h.partner || h.ff >= 85;
+// Hoe goed past een hut? Bediening weegt het zwaarst, dan zon, eten, afstand en prijs.
+export const hutScore = (h, { day, min, svc = h.svc, sun = false, cloud = 0, music = false }) => ({ tafel: 3, beide: 2.6, zelf: -1 }[svc] ?? 1)
+  + (sun ? 1.6 * (1 - .8 * cloud) : 0) + Math.max(h.partner ? .7 : 0, h.ff ? (h.ff - 78) / 10 : 0) + (priceNow(h, day) ? (RULES.schnitzel - h.prijs) / 5 : 0)
+  - min / 12 + (music && h.muz ? 1 : 0) - (h.bar ? 1.2 : 0) - (hutClosed(h, day) ? 5 : 0);
+
 export function lunch(net, start, c, { max = 60 } = {}) {
-  const P = paths(net, [start], c, { cost: gentle(net) }), r = [];
+  const cost = gentle(net), P = paths(net, [start], c, { cost }), r = [];
   net.huts.forEach((h, i) => {
-    const t = net.trails[h.t]; let m = Infinity, end = null, part = null;
-    if (c.st.trail[h.t] !== 'closed' && c.allow[t.d] !== false && P.T[t.a] < Infinity) {
+    let w = Infinity, m = Infinity, end = null, part = null;
+    for (const k of h.t) {                                     // alle pistes langs de hut: één open piste is genoeg
+      const t = net.trails[k]; if (c.st.trail[k] === 'closed' || c.allow[t.d] === false || P.T[t.a] === Infinity) continue;
       let best = Infinity, at = 0, run = 0;
       t.g.forEach((p, j) => { if (j) run += dist(t.g[j - 1], p); const d = dist(p, [h.lat, h.lon]); if (d < best) { best = d; at = run; } });
-      m = P.T[t.a] + at / RULES.ski / 60 + h.off / 60; end = t.a; part = h.t;
+      const q = at / RULES.ski / 60 + best / 60, x = P.D[t.a] + cost({ t: 'p', i: k }, q); if (x < w) { w = x; m = P.T[t.a] + q; end = t.a; part = k; }
     }
     const near = dist(net.nodes[h.n], [h.lat, h.lon]);
-    if (near < 130 && P.T[h.n] + near / 60 < m) { m = P.T[h.n] + near / 60; end = h.n; part = null; }
+    if (near < 130 && P.D[h.n] + near / 60 < w) { m = P.T[h.n] + near / 60; end = h.n; part = null; }
     if (m > max) return;
     const path = P.to(end);
     r.push({ i, h, min: m, path, last: part, lifts: new Set(path.filter(e => e.t === 'l').map(e => e.i)).size });

@@ -27,10 +27,11 @@ ul.f li.rij2::before,ul.f li.let::before{border-radius:0;background:var(--rood);
 .stand{font-size:15px;color:var(--mut);margin-top:18px}
 ol.st{list-style:none;margin:10px 0;padding:0}ol.st li{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}ol.st li .no{flex:none}ol.st li.l{font-weight:600}
 .hut{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:13px 0;font-weight:400}.hut b{font-size:19px;display:block}.hut .r{display:flex;justify-content:space-between;gap:10px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:12px 0}dt{color:var(--mut)}dd{margin:0}.hut .dicht{color:var(--rood);font-weight:600}
 .lijst button{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 2px;min-height:54px}
 .lijst span{color:var(--mut);font-weight:400;font-size:15px}.lijst span.dicht{color:var(--rood);font-weight:600}
 dialog{border:0;padding:0;margin:auto 0 0;width:100%;max-width:none;max-height:86dvh;background:var(--bg);color:var(--ink);border-radius:18px 18px 0 0}dialog::backdrop{background:#0009}
-#bladin{padding:18px 16px calc(20px + env(safe-area-inset-bottom,0px));max-width:720px;margin:auto}
+#bladin{outline:0;padding:18px 16px calc(20px + env(safe-area-inset-bottom,0px));max-width:720px;margin:auto}
 @media(min-width:760px){dialog{max-width:640px;margin:auto;border-radius:18px}}
 #kaart{margin:calc(-12px - env(safe-area-inset-top,0px)) max(-16px,-50vw) 0}
 #map{height:calc(100dvh - 146px - env(safe-area-inset-bottom,0px));min-height:300px;background:#9db3d1}

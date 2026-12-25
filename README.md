@@ -3,7 +3,7 @@
 Web-app voor Snow Space Salzburg (Flachau, Wagrain, St. Johann-Alpendorf) en Shuttleberg. Je zit in de lift en wilt weten: waar nu heen?
 
 - **Nu**: hooguit drie afdalingen vanaf je lift, met de reden erbij (zon, sneeuw, kans op een rij, al gedaan).
-- **Lunch**: hutten die je kunt bereiken, met zon en bediening aan tafel bovenaan.
+- **Lunch**: drie hutten die je kunt bereiken en die het best passen (bediening, zon, eten, afstand), de rest achter een knop. Bij elke hut staat de bron, en wat de app niet weet.
 - **Kaart**: pistes, open en dichte liften, zon en schaduw per half uur.
 - **Terugweg**: de app begint er pas over als de tijd krap wordt of een lift op de terugweg dicht is.
 
@@ -17,6 +17,7 @@ Open de link in Safari, tik op Deel en kies **Zet op beginscherm**. Open de app 
 
 ```bash
 python3 -m http.server 8000          # en open http://localhost:8000
+node tools/versie.mjs                # na elke wijziging, anders blijven telefoons op de oude versie
 node test/core.test.mjs              # rekenregels, met -v zie je alle voorstellen
 python3 test/scherm_test.py          # schermtest (Playwright, numpy en Pillow nodig)
 BROWSER=webkit python3 test/scherm_test.py   # hetzelfde in de motor van Safari
@@ -29,6 +30,7 @@ Een ander tijdstip bekijken: `?nu=2026-12-28T12:00:00%2B01:00` achter de link.
 | Wat | Bron | Licentie |
 |---|---|---|
 | Pistes, liften, hutten (`data/net.json`) | © OpenStreetMap contributors, OpenSkiData, via [SlopePlan open data](https://github.com/srgal/slopeplan-data) | ODbL 1.0 |
+| Bediening, eten, prijs, muziek en tijden van hutten | sites van de hutten, toeristenbureaus en hüttengidsen, per hut vermeld in `tools/build_data.py` | losse feiten, in eigen woorden |
 | Liftstand | [LiftRadar](https://liftradar.eu) | CC BY 4.0 |
 | Weer | [Open-Meteo](https://open-meteo.com) | CC BY 4.0, gratis voor niet-commercieel gebruik |
 | Hoogtemodel | Terrain Tiles (Mapzen) op AWS | zie de bronvermelding daar |

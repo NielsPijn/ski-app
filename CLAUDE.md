@@ -27,9 +27,10 @@ Statische web-app (HTML, CSS, ES-modules, geen buildstap), gemaakt voor de iPhon
 - De app is alleen voor geopende pistes. Geen off-piste routes en geen uitspraken over lawineveiligheid.
 
 ## Bekende gaten
-- Bediening is maar van een paar hutten bekend. Goede bron om verder uit te zoeken: de pagina "gastronomy" van Snow Space Salzburg op skiresort.com, en de huttengids op snow-space.com (5 pagina's).
-- Lisa Alm en Almstadl staan niet in OpenStreetMap en dus niet op de kaart. De plek van de Auhofalm is een schatting.
-- Panorama Link staat in OSM als eenrichting, hier op twee richtingen gezet. De status van de liften op Shuttleberg komt uit een tweede LiftRadar-bestand en is nog niet gecontroleerd.
-- Een paar stukken van piste 2 eindigen los in de data. Daar komt nu geen voorstel uit.
+- **Hutten**: uitgezocht op 25-12-2026, zie `HUTS` in `tools/build_data.py`. Van 28 van de 69 is de bediening bekend, van 7 de prijs. Bronnen spraken elkaar tegen of zeiden niets over de bediening van onder andere de Sonnalm, Edelweißalm, Gifthütte, Franzl Alm, Hachaualm, Griessenkarhaus en Winklalm. Prijzen en rustdagen verouderen: volgend seizoen opnieuw nakijken. skiresort.com, skiresort.info en bergfex.at weren automatische bezoekers, die kun je alleen met de hand bekijken.
+- De plek van de Lisa Alm komt van een reissite en klopt met de hoogte en de pistes, maar is niet gemeten.
+- **Netwerk**: deze stukken blauw staan op de officiële kaart, maar niet in OpenStreetMap: 30 van de Sonntagskogel naar de Hirschkogel, een deel van 10, een deel van L onder de Birkhahnalm en de Family Run Bubble op 1610 m. Met alleen blauw aangevinkt mist de app daar een weg. Hij verzint er geen.
+- Oefenweides en een paar verbindingen (4 km samen) hebben geen status bij LiftRadar en blijven "onbekend". `4a/23a Piste Grafenberg Schlepplift` en `Umfahrung Hahnbaumalm` staan wel bij LiftRadar, maar hebben geen lijn op de kaart.
+- **Zon**: bomen en gebouwen tellen niet mee. Vergeleken met een ander hoogtemodel is 96% van de uren gelijk, met een webcambeeld 86%.
 - Reistijden rekenen met gemiddeld 4,5 m/s op de piste en 2 minuten per lift. Nog niet geijkt op echte afdalingen.
 - Idee: wachttijden echt meten uit gps-sporen (GPX) van een dag skiën.

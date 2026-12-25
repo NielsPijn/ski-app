@@ -223,27 +223,97 @@ RIDE = {'Lumberjack Shuttle': 6, 'Panorama Link': 9,                            
         'Grafenbergbahn 1': 3.2}                                                        # de 10 min in de bron geldt voor beide delen samen
 FAST = {'Spacejet 1', 'Spacejet 3', 'Starjet 1', 'Champion Shuttle', 'Bubble Shuttle', 'Powder Shuttle', 'Absolut Shuttle', 'Sunshine Shuttle'}   # koppelbaar
 
-# ---------- hutten: bediening en sfeer, alleen als een bron het zegt ----------
-SK = 'skiresort.info'
-RF = 'reisefunken.de (2020, bijgewerkt 2024)'
+# ---------- hutten: wat we ervan weten ----------
+# Alles hieronder is gelezen op 25 december 2026. Staat er een ouder jaar bij, dan is de bron zelf ouder.
+# Niets gevonden of tegenspraak? Laat het veld weg: de app zegt dan dat hij het niet weet.
+#   svc     tafel, zelf of beide; hoe = waar de bediening zit
+#   eten    waar de keuken om bekendstaat, volgens de bron
+#   partner Genusspartner van Ski amadé: gekeurd op streekkeuken en wijn (lijst op skiamade.com)
+#   ff      punten van 100 voor eten, sfeer en bediening in de Falstaff Hüttenguide 2025
+#   prijs   wiener schnitzel van varkensvlees met bijgerecht, en kaart = de datum van de menukaart
+#   muz     muziek
+#   open    openingsdagen deze winter; dicht = weekdagen (0 = zondag) of datums waarop de hut dicht is
+#   src     waar het staat; web = eigen site, als OpenStreetMap er geen heeft
+GEZIEN = '2026-12-25'
+JO, HG, FF, SR = 'josalzburg.com', 'huettenguide.net', 'Falstaff 2025', 'skiresort.info'
+LIFTEN = 'zolang de liften draaien'
 HUTS = {
-    'Auhofalm': dict(svc='beide', src=SK, note='Bediende stube én zelfbediening'),
-    'Lisa Alm': dict(svc='tafel', src=SK, note='Geen zelfbediening'),
-    'Wagrainerhaus': dict(svc='tafel', src=RF, note='Vlees uit de smoker op het terras'),
-    'Almstadl': dict(svc='tafel', src=RF, note='Zelfde kaart als het Wagrainerhaus'),
-    'Straßalm': dict(svc='zelf', src=RF, note='Zelfbediening'),
-    'Starchenstadl': dict(music=True, src='snow-space.com', note='Eten van eigen boerderij, live accordeon en trompet'),
-    'Tenne, Apres ski & more': dict(music=True, src='OpenStreetMap', note='Après-ski'),
-    'Almmonte Restaurant': dict(svc='tafel', music=True, src='skiresort.com', note='In het weekend een dj'),
-    'Kuhstall': dict(music=True, src='skiresort.com', note='Après-ski met geregeld een dj'),
-    'Hofstadl': dict(music=True, src='skiresort.com', note='Grote après-skitent'),
+    # Alpendorf
+    'Kreistenalm': dict(svc='tafel', hoe='ook op het terras', eten='eigen spek en zelfgebakken taart', ff=86, open='elke dag 9:00-17:00', src=['kreistenalm.at', JO, HG, FF]),
+    'Buchau Saletti': dict(naam='Buchau Salettl', svc='tafel', open='zolang de Buchaubahn draait', src=[JO, 'snow-space.com']),
+    'Buchauhütte': dict(svc='beide', hoe='aan tafel op het terras en in de Jagastubn', eten='streekgerechten uit een grote pan, saladebuffet en eigen pizza', ff=83, open=LIFTEN, src=['snow-space.com', JO, HG, FF]),
+    'Gernkogelalm': dict(svc='beide', eten='vers gekookt met producten van de eigen biologische boerderij', open=LIFTEN, web='https://www.gernkogelalm.at/', src=['gernkogelalm.at', JO]),
+    'Gondl Stubn': dict(svc='zelf', muz='dj in de Yeti-Bar ernaast', open=LIFTEN, web='https://www.gondl-stubn.at/', src=[JO, 'gondl-stubn.at']),
+    'Straßalm': dict(naam='Strassalm', svc='beide', eten='vlees grotendeels van de eigen boerderij, burger van het huis', open=LIFTEN, src=[JO]),
+    'Großunterberg Alm': dict(svc='tafel', src=['een gast op Tripadvisor (2023)']),
+    'Oberforsthofalm': dict(svc='tafel', eten='steaks en wild uit de streek', partner=True, prijs=19.9, kaart='2026-12', src=['oberforsthofalm.at', JO, 'skiamade.com']),   # doordeweeks open vanaf 11 of vanaf 15 uur: eigen site en toeristenbureau spreken elkaar tegen
+    'SternAlm': dict(svc='tafel', eten='streekproducten, geen kant-en-klaar', partner=True, open='elke dag, warme keuken 11:00-20:00', src=['stern-alpendorf.at', JO, 'skiamade.com']),
+    'Butz & Stingl': dict(muz='partymuziek', open='elke dag vanaf 11:00, keuken vanaf 12:00', src=['butzundstingl.at', JO]),
+    'Tenne, Apres ski & more': dict(muz='après-ski', open='elke middag tot in de avond', src=[JO]),
+    'Gasthaus Hetzenbichl': dict(open='van half oktober tot maart', src=[JO]),
+    # Grafenberg
+    'Grafenbergalm': dict(svc='zelf', hoe='in de ZoomRoom soms aan tafel', eten='biologisch rundvlees', open='8:30-18:00, warme keuken tot 16:00, donderdag dicht', dicht=[4], src=['grafenbergalm.at', 'wagrain-kleinarl.at']),
+    'Starchenstadl': dict(svc='beide', eten='vlees en wild van de eigen boerderij en jacht, eigen brood', partner=True, muz='elke dag vanaf 14:00 een dj', src=['starchenstadl.at', 'skiamade.com']),
+    'Berggasthof Höllenstein': dict(svc='tafel', eten='elke dag vers, met producten uit de streek', src=['hoellenstein.at']),
+    # De site van de Sonnalm schrijft '2026' achter de maandagen in januari en maart, maar alleen in 2027 zijn dat maandagen.
+    'Sonnalm': dict(eten='burgers en Kaiserschmarrn van het huis', open='elke dag, behalve enkele maandagen in januari en maart',
+                    dicht=['2027-01-11', '2027-01-18', '2027-01-25', '2027-03-01', '2027-03-08', '2027-03-15', '2027-03-22', '2027-03-29'], src=['sonnalm-wagrain.com']),
+    'Kühbergalm': dict(naam='Kühberg’s (Kühbergalm)', bar=False, eten='dagmenu en streekgerechten', partner=True, prijs=19.4, kaart='2026-12', muz='vanaf januari live op dinsdag en donderdag vanaf 16:00',
+                       open='elke dag 10:00-22:00, keuken 11:00-20:00', web='https://www.kuehbergs.at/', src=['kuehbergs.at', 'skiamade.com']),
+    # Wagrain
+    'Auhofalm': dict(svc='beide', prijs=19.8, kaart='2026-10', muz='après-skifeest van donderdag tot en met zondag', open='elke dag 8:00-17:00', src=['auhofalm.at', SR]),
+    'Almstadl': dict(svc='tafel', prijs=18.2, kaart='2026-11', muz='après-ski vanaf 16:00', src=['almstadl.at', 'reisefunken.de (2024)']),
+    'Wagrainerhaus': dict(svc='tafel', eten='spareribs en pulled pork uit de smoker', prijs=18.2, kaart='2026-11', web='https://www.almstadl.at/', src=['almstadl.at', 'reisefunken.de (2024)']),
+    'Koglalm': dict(naam='Kogelalm', svc='tafel', eten='de eigenaar kookt zelf, met keurmerk voor Oostenrijkse producten', partner=True, src=['kogelalm.at', 'skiamade.com']),
+    'Gipfelstadl': dict(svc='beide', hoe='binnen aan tafel, op het terras zelf halen', ff=85, open='elke dag 9:00-17:30', src=[HG, 'wagrain-kleinarl.at', FF]),
+    'Edelweißalm': dict(eten='rundvlees, eieren en kruiden van de eigen boerderij', open='elke dag 10:00-18:00', web='https://www.edelweiss-alm.com/', src=['edelweiss-alm.com']),
+    'Wilderer Alm': dict(prijs=16.5, kaart='2024', muz='après-ski', web='https://www.wildereralm-wagrain.at/', src=['wildereralm-wagrain.at']),
+    'Almmonte Restaurant': dict(svc='tafel', muz='in het weekend een dj', src=['skiresort.com']),
+    'Kuhstall': dict(muz='après-ski met geregeld een dj', src=['skiresort.com']),
+    # Flachau
+    'Lisa Alm': dict(svc='tafel', eten='vers, vooral uit de streek, met eigen patisserie', partner=True, ff=90, muz='een dj, overdag rustig en later house', open='elke dag 9:00-17:00, keuken 11:00-16:00', src=['lisa-alm.at', SR, HG, FF]),
+    'Ansitz': dict(svc='beide', eten='rundvlees van de familieboerderij en wild uit eigen jacht', web='https://www.ansitz.at/', src=['ansitz.at']),
+    'Griessenkarhaus': dict(eten='rundvlees van eigen biologische hooglanders', ff=85, prijs=16.5, kaart='2024-11', open='elke dag vanaf 8:00, warme keuken 8:30-16:00', web='https://www.griessenkarhaus.at/', src=['griessenkarhaus.at', FF]),
+    'Waldgasthof': dict(eten='vers, met producten uit de streek', partner=True, open='elke dag, keuken 10:00-16:30', web='https://www.waldgasthof.at/', src=['waldgasthof.at', 'skiamade.com']),
+    'Neureitalm': dict(open='elke dag 8:30-18:00', src=['flachau.com']),
+    'Hofalm': dict(svc='zelf', eten='eigen kaas, brood en spek', open='elke dag tot 17:30', web='https://www.unterhof-flachau.at/skihuetten.html', src=['flachau.com', 'unterhof-flachau.at']),
+    'Latschenhof': dict(svc='zelf', src=['flachau.com']),
+    'Birkhahnalm': dict(svc='zelf', src=['flachau.com', HG]),
+    'Jandlalm': dict(svc='beide', src=[HG]),
+    'Munzenalm': dict(naam='Berggasthof Munzen', svc='tafel', hoe='à la carte', eten='elke dag een ander menu', open='warme keuken tot 20:00', web='https://www.munzen.at/', src=['munzen.at']),
+    'Unterbergalm': dict(eten='streekgerechten', open='vanaf 9:00, zolang de liften draaien', src=['munzen.at']),
+    'Purzelbaum Alm': dict(ff=86, open='elke dag vanaf 10:00', src=['boutiquehotelbianca.at', FF]),
+    'Brennhütt\'n': dict(ff=88, src=[FF]),
+    'Schonzeit': dict(svc='tafel', src=[HG]),
+    'Fliegenpilz': dict(muz='après-ski', open='elke dag 9:00-23:00, zolang de gondel draait', src=['munzen.at']),
+    'Hofstadl': dict(muz='grote après-skitent', src=['skiresort.com']),
+    # Shuttleberg. Winklalm: Falstaff geeft 86 punten, gasten op Tripadvisor klagen over de bediening. Daarom leeg.
+    'Schüttalm': dict(partner=True, src=['skiamade.com']),
+    'Hubertusalm': dict(svc='beide', eten='Salzburgse keuken, ook veganistisch', ff=86, src=['skiresort.de', FF]),
+    'Frauenalm': dict(svc='zelf', ff=84, src=[HG, FF]),
 }
-# Niet in OpenStreetMap, plek volgens de eigenaar: 300 m boven het middenstation van de Flying Mozart
-EXTRA = [dict(nm='Auhofalm', no='17', station='Flying Mozart 1', up=300)]
+# Alleen in de zomer open (josalzburg.com), hoort dus niet in de winterapp
+ZOMER = {'Obergaßalm'}
+# Niet in OpenStreetMap. Plek: van de eigen site; Lisa Alm van travel.sygic.com, klopt met de hoogte (1520 m) en de pistes op haar eigen site.
+EXTRA = [('Auhofalm', 47.328066, 13.328748, 'https://www.auhofalm.at/'), ('Almstadl', 47.326256, 13.339174, 'https://www.almstadl.at/'),
+         ('Lisa Alm', 47.338858, 13.361296, 'https://www.lisa-alm.at/'), ('SternAlm', 47.320049, 13.205451, 'https://www.stern-alpendorf.at/')]
+SCHATTING = {'Lisa Alm'}
 
 
 def dist(a, b):
     return math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 111320 * math.cos(math.radians(47.32)))
+
+
+def tot_lijn(p, g):
+    """afstand in meters van een punt tot een lijn van punten, en waar op de lijn (punt 2,4 = 40% tussen punt 2 en 3)"""
+    kx, ky = 111320 * math.cos(math.radians(p[0])), 110540
+    q = [((c[1] - p[1]) * kx, (c[0] - p[0]) * ky) for c in g]
+    best = (math.hypot(*q[0]), 0)
+    for j, ((ax, ay), (bx, by)) in enumerate(zip(q, q[1:])):
+        dx, dy = bx - ax, by - ay
+        f = max(0, min(1, -(ax * dx + ay * dy) / ((dx * dx + dy * dy) or 1)))
+        best = min(best, (math.hypot(ax + f * dx, ay + f * dy), j + f))
+    return best
 
 
 idx, nodes = {}, []
@@ -255,7 +325,7 @@ for n in T['nodes']:
 # Kleur: b(lauw), r(ood), z(wart). Wijkt OSM af van de officiële kleur, dan geldt de moeilijkste van de twee.
 COLOR = {'blue': 'b', 'red': 'r', 'black': 'z'}
 OFFICIAL = {'easy': 'b', 'intermediate': 'r', 'difficult': 'z'}
-unmapped, trails, left = defaultdict(int), [], dict(PIECES)
+unmapped, trails, hoogtes, left = defaultdict(int), [], [], dict(PIECES)
 for t in T['trails']:
     ref, nm, d, pid = t.get('ref') or '', de(t['name']), t['difficulty'], t['id'].split('osd-')[-1]
     if any(re.match(r, ref) and re.search(n, nm) for r, n in DROP):
@@ -271,6 +341,7 @@ for t in T['trails']:
             no, label, keys = ref.split(', ')[-1], '' if nm == 'Piste' else nm.split(',')[0], []
         if len(keys) == 1:
             c = max(c, OFFICIAL[keys[0].split('#')[1]], key='brz'.index)
+    hoogtes.append([q[2] for q in t['geometry']['coordinates']])
     if not keys:
         unmapped[f'{ref}|{nm}|{d}'] += t['lengthM']
     trails.append(dict(id=pid, a=idx[t['fromNodeId']], b=idx[t['toNodeId']], len=t['lengthM'], d=c, no=no, nm=label, k=list(keys),
@@ -293,40 +364,37 @@ for l in T['lifts']:
 
 walks = [dict(a=idx[c['fromNodeId']], b=idx[c['toNodeId']], len=c['lengthM']) for c in T['connections'] if c['verified']]
 
+def hut(nm, la, lo, web=None, oh=None, bar=False, muz=None):
+    """Eén hut: plek, alle pistes waar je hem vanaf bereikt (dichtste eerst) en wat we ervan weten. None = te ver van een piste."""
+    d = sorted((*tot_lijn((la, lo), t['g']), i) for i, t in enumerate(trails))
+    if d[0][0] > 220:
+        return None
+    k, z, (j, f) = dict(HUTS.get(nm, {})), hoogtes[d[0][2]], divmod(d[0][1], 1)
+    z = z[int(j)] + f * (z[min(int(j) + 1, len(z) - 1)] - z[int(j)])                      # hoogte van de piste naast de hut
+    h = dict(nm=k.pop('naam', nm), lat=round(la, 5), lon=round(lo, 5), m=round(z / 10) * 10, t=[i for x, _, i in d if x <= max(d[0][0], 70)], n=min(range(len(nodes)), key=lambda i: dist(nodes[i], (la, lo))),
+             bar=k.pop('bar', bar), muz=k.pop('muz', muz), oh=oh, web=k.pop('web', web), about=nm in SCHATTING, **k)
+    return {k: v for k, v in h.items() if v not in (None, False, [])}
+
+
 huts, seen = [], []
 for p in P:
     nm, lo, la = de(p['name']), *p['location']['coordinates']
-    known = HUTS.get(nm)
-    if p['category'] not in ('restaurant', 'bar', 'apres-ski', 'cafe') and not known:
+    if nm in ZOMER or nm not in HUTS and p['category'] not in ('restaurant', 'bar', 'apres-ski', 'cafe'):
         continue
-    near = min(range(len(nodes)), key=lambda i: dist(nodes[i], (la, lo)))
-    dt, tb = min(((min(dist(c, (la, lo)) for c in t['g']), i) for i, t in enumerate(trails)))
-    if dt > 220 or any(dist((la, lo), s[1]) < 40 and (s[0][:6] == nm[:6]) for s in seen):
+    if any(dist((la, lo), s[1]) < 40 and s[0][:6] == nm[:6] for s in seen):
         continue
-    seen.append((nm, (la, lo)))
-    oh = (p.get('openingHours') or {}).get('raw') or None
-    k = known or {}
-    huts.append(dict(nm=nm.replace('ß', 'ss') if nm == 'Straßalm' else nm, lat=round(la, 5), lon=round(lo, 5), t=tb, off=round(dt), n=near,
-                     bar=p['category'] in ('bar', 'apres-ski'), svc=k.get('svc'), music=k.get('music') or p['category'] == 'apres-ski' or None,
-                     note=k.get('note'), src=k.get('src'), oh=oh, web=p.get('website')))
-
-for x in EXTRA:
-    st = next(l['s'][-1] for l in lifts if l['nm'] == x['station'])
-    ti = next(i for i, t in enumerate(trails) if t['no'] == x['no'] and t['b'] == st)
-    left, g = x['up'], trails[ti]['g'][::-1]
-    for a, b in zip(g, g[1:]):
-        if left <= dist(a, b):
-            f = left / dist(a, b); pt = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; break
-        left -= dist(a, b)
-    else:
-        pt = g[-1]
-    k = HUTS[x['nm']]
-    huts.append(dict(nm=x['nm'], lat=round(pt[0], 5), lon=round(pt[1], 5), t=ti, off=0, n=st, bar=False, svc=k['svc'], music=None, note=k['note'], src=k['src'], oh=None, web=None, about=True))
+    h = hut(nm, la, lo, p.get('website'), (p.get('openingHours') or {}).get('raw') or None, p['category'] in ('bar', 'apres-ski'), 'après-ski' if p['category'] == 'apres-ski' else None)
+    if h:
+        huts.append(h)
+        seen.append((nm, (la, lo)))
+huts += [hut(*x) for x in EXTRA]
+missing = set(HUTS) - {s[0] for s in seen} - {x[0] for x in EXTRA}
+assert not missing, f'hutten zonder plek: {missing}'
 
 base = {de(v['name']).replace('St. Johann-', ''): [idx[i] for i in v['baseNodeIds']] for v in T['villages']}
 # Kenmerk van de pistes en hutten: verandert er een, dan rekent de app de zon opnieuw uit
 mark = hashlib.sha1(json.dumps([[t['id'] for t in trails], [[h['lat'], h['lon']] for h in huts]]).encode()).hexdigest()[:8]
-out = dict(v=1, data=T['version'], id=mark, vroeg=EARLY_FROM, licence='ODbL 1.0', src='© OpenStreetMap contributors, OpenSkiData, via SlopePlan open data',
+out = dict(v=1, data=T['version'], id=mark, vroeg=EARLY_FROM, gezien=GEZIEN, licence='ODbL 1.0', src='© OpenStreetMap contributors, OpenSkiData, via SlopePlan open data',
            nodes=nodes, trails=trails, lifts=lifts, walks=walks, huts=huts, base=base)
 OUT.parent.mkdir(exist_ok=True)
 OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
