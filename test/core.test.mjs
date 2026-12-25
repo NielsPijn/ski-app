@@ -1,7 +1,7 @@
 // node test/core.test.mjs   Rekent met het echte netwerk en de echte liftstand van 25-12-2026, 09:41 en 13:41.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import * as C from '../js/core.js'; import { APP, now, want } from '../tools/versie.mjs'; import { existsSync } from 'node:fs'; import * as G from '../js/gpx.js'; import { skiDay, toGpx, trace } from './skidag.mjs';
+import * as C from '../js/core.js'; import { APP, now, want } from '../tools/versie.mjs'; import { existsSync } from 'node:fs'; import * as G from '../js/gpx.js'; import * as B from '../js/gebied.js'; import { skiDay, toGpx, trace } from './skidag.mjs';
 const J = p => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const net = C.makeNet(J('../data/net.json')), today = J('./liftstand.json'), midday = J('./liftstand-middag.json').files;
 const L = nm => { const i = net.lifts.findIndex(l => l.nm === nm); assert(i >= 0, nm); return i; };
@@ -138,8 +138,42 @@ test('GPX: wat niet te zien is, telt niet mee', () => {
   assert.deepEqual(G.readGpx('<gpx><trkpt lat="47.3" lon="13.2"><ele>900</ele></trkpt></gpx>'), []); assert.deepEqual(G.waits(net, []), { rides: 0, waits: [] }); assert.deepEqual(G.middle([9, 1, 4]), { n: 3, mid: 4, lo: 1, hi: 9 });
   assert.equal(G.readGpx("<x:trkpt lon='13.2' lat='47.3'><x:time>2026-12-27T09:00:00+01:00</x:time></x:trkpt>")[0].t, Date.parse('2026-12-27T08:00:00Z'), 'andere schrijfwijze');
 });
+// ---------- waar is het goed? ----------
+const GG = B.maakGebieden(net), WAG = 2, FLA = 3, SHU = 4, gb = i => B.gebiedVan(net, net.trails[i]), top = nm => net.lifts[L(nm)].s.at(-1);
+const weer = (o = {}) => () => ({ T: -3, P: 0, cloud: .1, wind: 20, wind8: 15, van: 315, fresh: 0, rain: 0, melt: 0, ...o });
+// op de kant van Flachau is de zon om 14:00 weg, op de kant van Wagrain blijft hij tot 16:00
+const middagzon = (i, t) => gb(i) === FLA ? (t < 840 ? .9 : .05) : gb(i) === WAG ? .9 : .1;
+const gc = (t, x = {}, thuis = net.base.Flachau) => { const c = { st: openAll, allow: all, t, done: new Set(), sun: middagzon, weather: () => null, weer: weer(), wolk: () => () => .1, mist: () => false, bos: net.trails.map(() => .5), luw: () => .5, ...x }; c.neck = C.bottlenecks(net, c); c.late = C.latest(net, thuis, c); return c; };
+const waar = (nm, t, x, thuis, f = new Set()) => { const c = gc(t, x, thuis); return { c, ...B.waarheen(net, GG, [top(nm)], t, c, f) }; };
+test('gebieden: elke piste hoort bij één gebied en elk gebied heeft pistes en liften', () => {
+  assert.equal(GG.reduce((a, g) => a + g.p.length, 0), net.trails.length); for (const g of GG) assert(g.p.length > 10 && g.liften.length > 2, g.nm);
+  for (const [nm, g] of [['Gernkogelbahn', 0], ['Grafenbergbahn 2', 1], ['Flying Mozart 2', 2], ['Starjet 1', 3], ['Powder Shuttle', 4]]) assert(GG[g].liften.includes(L(nm)), nm);
+});
+test('gebieden: het telt hoe het is als je er aankomt', () => {
+  const a = waar('Achterjet', 14 * 60 - 5); assert.equal(a.goed[0].G.g, WAG, 'zon gaat weg aan de kant van Flachau: naar de kant van Wagrain'); assert(a.goed[0].t0 >= 14 * 60 - 5 + a.goed[0].r.min - .01);
+  const k = waar('Achterjet', 14 * 60 + 15, { sun: i => ({ [FLA]: .2, [WAG]: .6 })[gb(i)] ?? .3 }); assert.equal(k.goed[0].G.g, WAG, '20% zon hier en 60% op 7 minuten: ga daarheen');
+  const b = waar('Achterjet', 11 * 60); assert(b.goed[0].hier && b.goed[0].G.g === FLA && b.blijf, 'elders niet duidelijk beter: blijf'); assert.equal(b.goed[0].zonT.tot, 840);
+  const c = waar('Achterjet', 13 * 60), s = B.straks(net, GG, [top('Achterjet')], 13 * 60, c.c, new Set(), c.goed[0]); if (c.goed[0].G.g === FLA) assert(s && s.o.G.g === WAG && s.t >= 13.5 * 60 && s.t <= 14 * 60, 'zegt van tevoren wanneer het elders beter wordt'); log('13:00', c.goed.map(o => [o.G.nm, o.waarde.toFixed(2), o.hier]), s?.t);
+});
+test('gebieden: wind, sneeuwval en bos maken verschil', () => {
+  const vlak = { sun: () => .5 }, wind = { ...vlak, weer: weer({ T: -12, wind: 70, wind8: 60 }), luw: i => gb(i) === FLA ? 1 : 0 };
+  const w = waar('Achterjet', 660, wind), f = w.goed.find(o => o.G.g === FLA), g = w.goed.find(o => o.G.g === WAG); assert(f.voelt > g.voelt + 2, 'uit de wind voelt warmer'); assert(f.cijfer > g.cijfer);
+  const s = waar('Flying Mozart 2', 660, { ...vlak, weer: weer({ P: 1.5, cloud: 1 }), wolk: () => () => 1, bos: net.trails.map((_, i) => gb(i) === WAG ? .9 : .1) }), x = s.goed.find(o => o.G.g === WAG), y = s.goed.find(o => o.G.g === FLA); assert(x.zicht > y.zicht + .3, 'langs bos zie je meer in sneeuwval');
+  const m = waar('Flying Mozart 2', 660, { ...vlak, mist: () => true }); assert(m.goed.every(o => o.zicht <= .11), 'in mist helpt bos niet');
+  assert.equal(B.streek(315), 'noordwesten'); assert.equal(B.streek(359), 'noorden'); assert(Math.abs(B.voelt(-10, 30) + 19.5) < .5); assert.equal(B.voelt(-10, null), null);
+});
+test('gebieden: wat niet bekend is blijft null en telt niet mee', () => {
+  const o = waar('Achterjet', 660, { weer: () => null, wolk: null, mist: () => null, bos: null, luw: null }).goed[0]; for (const k of ['wolk', 'wind', 'stoot', 'voelt', 'zicht', 'mist', 'luw', 'bos', 'sneeuw']) assert.equal(o[k], null, k); assert(o.cijfer > 0 && Number.isFinite(o.cijfer));
+  const z = waar('Achterjet', 660, { sun: () => null }).goed[0]; assert.equal(z.zon, null); assert.equal(z.zonT, null);
+});
+test('gebieden: niets voorstellen dat dicht is of waar je niet meer van terugkomt', () => {
+  const dicht = { lift: openAll.lift, trail: net.trails.map((_, i) => gb(i) === WAG ? 'closed' : 'open') }; assert(waar('Achterjet', 660, { st: dicht }).af.some(x => x.G.g === WAG && x.waarom === 'dicht'));
+  const geenLink = { trail: openAll.trail, lift: net.lifts.map(l => l.nm === 'G-Link' ? 'closed' : 'open') }; assert(waar('Gernkogelbahn', 660, { st: geenLink }).af.some(x => x.G.g === SHU && x.waarom === 'weg'), 'zonder G-Link kom je niet op de Shuttleberg');
+  for (const t of [780, 840, 870, 900, 930]) for (const nm of ['Achterjet', 'Flying Mozart 2', 'Hirschkogelbahn']) for (const thuis of [net.base.Alpendorf, net.base.Flachau]) { const r = waar(nm, t, {}, thuis); for (const o of r.goed) if (!o.hier) assert(r.c.late[o.r.n] >= o.t0 + 30, `${nm} ${t} ${o.G.nm}`); }
+});
+
 test('offline: alles staat in sw.js en de versie hoort bij de inhoud', () => {
-  const at = p => new URL('../' + p, import.meta.url), html = readFileSync(at('index.html'), 'utf8'), used = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map(m => m[1]), mods = ['js/app.js', 'js/core.js', 'js/terrain.js'].flatMap(f => [...readFileSync(at(f), 'utf8').matchAll(/from '\.\/(.+?)'/g)].map(m => 'js/' + m[1]));
+  const at = p => new URL('../' + p, import.meta.url), html = readFileSync(at('index.html'), 'utf8'), used = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map(m => m[1]), mods = ['js/app.js', 'js/core.js', 'js/terrain.js', 'js/gebied.js'].flatMap(f => [...readFileSync(at(f), 'utf8').matchAll(/from '\.\/(.+?)'/g)].map(m => 'js/' + m[1]));
   for (const f of [...used, ...mods, 'data/net.json']) assert(APP.includes(f), f + ' ontbreekt in APP'); for (const f of APP) assert(f === './' || existsSync(at(f)), f); assert.equal(now, want, 'draai node tools/versie.mjs');
 });
 

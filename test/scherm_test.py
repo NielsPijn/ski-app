@@ -21,12 +21,12 @@ def tile(x, y):
     w = 1 / d2 ** 1.6; far = np.clip((np.sqrt(d2.min(-1)) - .4) / 1.5, 0, 1); h = (w * P[:, 2]).sum(-1) / w.sum(-1) * (1 - far) + (1500 + 500 * np.sin(X * 3) * np.cos(Y * 2.3)) * far
     v = (np.array(Image.fromarray(h.astype(np.float32)).resize((256, 256), Image.BICUBIC)) + 32768); a = np.zeros((256, 256, 3), np.uint8); a[..., 0] = v // 256; a[..., 1] = v % 256; a[..., 2] = (v % 1) * 256
     b = io.BytesIO(); Image.fromarray(a).save(b, 'PNG'); return b.getvalue()
-def weather(cloud=20, base=-1, plekken=None):
+def weather(cloud=20, base=-1, plekken=None, wind=(22, 15, 315), val=None):
     t0 = datetime.date(2026, 12, 25); tm = [f'{t0 + datetime.timedelta(d)}T{h:02d}:00' for d in range(9) for h in range(24)]
-    return [{'hourly': {'time': tm, 'temperature_2m': [base - (e - 900) / 150 + 3 * math.sin((i % 24 - 8) / 24 * 6.28) for i in range(len(tm))], 'precipitation': [.4 if i < 40 else 0 for i in range(len(tm))], 'cloud_cover': [c] * len(tm), 'wind_gusts_10m': [22] * len(tm)}} for e, c in zip((900, 1350, 1800) + (1500,) * 5, [cloud] * 3 + (plekken or [cloud] * 5))]
+    return [{'hourly': {'time': tm, 'temperature_2m': [base - (e - 900) / 150 + 3 * math.sin((i % 24 - 8) / 24 * 6.28) for i in range(len(tm))], 'precipitation': [val if val is not None else .4 if i < 40 else 0 for i in range(len(tm))], 'cloud_cover': [c] * len(tm), 'wind_gusts_10m': [wind[0]] * len(tm), **({'wind_speed_800hPa': [wind[1]] * len(tm), 'wind_direction_800hPa': [wind[2]] * len(tm)} if len(wind) > 1 else {})}} for e, c in zip((900, 1350, 1800) + (1500,) * 5, [cloud] * 3 + (plekken or [cloud] * 5))]
 cam = lambda weer, uur, dal=False: {'reeks': [{'beeld': f'2026-12-28T{uur}:00Z', 'weer': weer, 'dalmist': dal}]}
 class World:
-    def __init__(s): s.status = status; s.weather = weather(); s.camera = None; s.offline = False; s.asked = []
+    def __init__(s): s.status = status; s.weather = weather(); s.camera = None; s.offline = False; s.asked = []; s.oud = False
     def __call__(s, r):
         u, H = r.request.url, {'access-control-allow-origin': '*'}
         if u.startswith('http://127.0.0.1'): return r.continue_()
@@ -36,6 +36,7 @@ class World:
         if '/history/' in u: return r.fulfill(json=history if 'snow-space' in u else {'lifts': [], 'changes': {'time': [], 'lift': [], 'status': []}}, headers=H)
         if 'liftradar.eu' in u: return r.fulfill(json=s.status, headers=H) if 'snow-space' in u else r.fulfill(status=404, headers=H)
         if 'githubusercontent' in u: return r.fulfill(json=s.camera, headers=H) if s.camera else r.fulfill(status=404, headers=H)
+        if 'open-meteo' in u and s.oud and '800hPa' in u: return r.fulfill(status=400, json={'error': True}, headers=H)
         if 'open-meteo' in u: return r.fulfill(json=s.weather, headers=H)
         r.abort()
 allopen = json.loads(json.dumps(status)); [x.__setitem__('status', 'open') for x in allopen['lifts'] + allopen['slopes']]
@@ -157,5 +158,24 @@ with sync_playwright() as p:
     pg.evaluate("() => { const u = document.getElementById('uur'); u.value = 14; u.dispatchEvent(new Event('input', { bubbles: true })); }"); pg.wait_for_timeout(500); t = lucht(pg); ok('Bewolkt. Volgens het weerbericht, maar dat zat er om 10:50 naast' in t, t); pg.click('nav [data-tab=nu]'); ok('Meer zon dan voorspeld' in pg.locator('#nu').inner_text(), 'ook bij Nu'); pg.close()
     pg = kaart(cam('zon', '09:50'), 10); t = lucht(pg); ok('klopt met het weerbericht' in t, t); pg.close()
     w = World(); w.status = allopen; w.weather = []; pg = page(w, '2026-12-28T11:00:00%2B01:00'); done(pg); pg.click('nav [data-tab=kaart]'); pg.wait_for_selector('#map.voor', timeout=20000); ok('Wolken onbekend' in lucht(pg) and not pg.errors, 'zonder weerbericht zegt de kaart dat'); pg.close()
+    # 12. waar is het goed: doel, onderweg, storm, en eerlijk over wat niet bekend is
+    LIGT = "() => localStorage['pw-ligging'] && window.__pw.sun[window.__pw.now.day]"
+    def waar(uur, lift, wx=None, breed=390, **k):
+        w = World(); w.status = allopen; w.weather = wx or weather(20); [setattr(w, a, b) for a, b in k.items()]; pg = page(w, f'2026-12-28T{uur}:00%2B01:00'); pg.set_viewport_size({'width': breed, 'height': 844}); done(pg); pg.wait_for_function(LIGT, timeout=30000)
+        if lift: pg.click('#nu [data-kies]'); pg.click(f'#blad >> text={lift}'); pg.wait_for_selector('.doel')
+        pg.wait_for_timeout(200); return pg, pg.locator('#nu').inner_text(), w
+    pg, t, w = waar('11:00', 'Flying Mozart 2'); shot(pg, '31-waar'); ok(pg.locator('.doel').count() == 1 and pg.locator('.gebieden button').count() <= 2, 'één advies en hooguit twee andere gebieden'); ok(any('wind_direction_800hPa' in u for u in w.asked), 'vraagt de windrichting op')
+    pg.locator('.gebieden button', has_text='min').first.click(); shot(pg, '32-waarom'); t = pg.locator('#blad').inner_text(); ok('Zo kom je er' in t and 'Weet ik niet' in t and 'hoe lang de rijen zijn' in t, 'zegt wat bekend, verwacht en onbekend is')
+    pg.click('#blad [data-doel]'); shot(pg, '33-onderweg'); t = pg.locator('#nu').inner_text(); ok('Op weg naar' in t and 'Eerst dit' in t and pg.locator('#nu .kaartje').count() == 0, 'onderweg alleen de volgende stap'); pg.reload(); pg.wait_for_selector('.doel'); ok('Op weg naar' in pg.locator('#nu').inner_text(), 'onthoudt het doel')
+    pg.click('[data-wegkaart]'); pg.wait_for_selector('#map.voor', timeout=20000); pg.click('nav [data-tab=nu]')
+    if pg.locator('.doel ~ .lijst [data-lift]').count(): pg.locator('.doel ~ .lijst [data-lift]').click(); ok(pg.locator('.doel').count() == 1, 'volgende lift, volgende stap')
+    if pg.locator('[data-geendoel]').count(): pg.click('[data-geendoel]')
+    ok(pg.locator('#nu .kaartje').count() >= 1, 'terug naar zelf kiezen'); ok(not pg.errors, f'geen fouten {pg.errors}'); pg.close()
+    for breed in (320, 440):
+        pg, t, w = waar('11:00', 'Flying Mozart 2', weather(100, -8, wind=(75, 60, 315), val=1.2), breed); shot(pg, f'34-storm-{breed}'); ok(pg.evaluate(KNEL)[0] <= 0 and len(pg.evaluate(KNEL)) == 1, f'storm past op {breed} px'); pg.click('.doel [data-gebied]'); ok(len(pg.evaluate(KNEL)) == 1, 'uitleg ook')
+        ok('Windstoten tot 75 km/u uit het noordwesten' in t and 'Sneeuwval verwacht' in t and 'voelt als' in t and 'Vooral zon' not in t, 'storm: sneeuw, wind en kou, geen verhaal over zon'); pg.close()
+    pg, t, w = waar('07:15', None, weather(100, -8, wind=(75, 60, 315), val=.5)); shot(pg, '35-ochtend'); ok('in het kort' in t and 'Ochtend' in t and 'Middag' in t and 'cm sneeuw verwacht' in t, 'voor de liften open zijn: de dag in het kort'); pg.close()
+    pg, t, w = waar('13:00', 'Starjet 3', weather(20, wind=(60,)), oud=True); ok('waar het waait' in t and 'Weet ik niet' in t and 'uit de wind' not in t, 'kent de weerdienst de windrichting niet, dan zegt de app dat'); pg.close()
+    w = World(); w.status = allopen; w.weather = []; pg = page(w, '2026-12-28T13:00:00%2B01:00'); done(pg); ok('Geen weerbericht' in pg.locator('#nu').inner_text(), 'dag zonder weerbericht'); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Starjet 3'); pg.wait_for_selector('.doel'); t = pg.locator('.doel').inner_text(); ok('Weet ik niet: wolken' in t and 'zon tot' not in t.replace('bij een heldere lucht', '') or 'bij een heldere lucht' in t, 'zonder weerbericht geen belofte over zon'); ok(not pg.errors, f'geen fouten {pg.errors}'); pg.close()
     b.close()
 print('schermtest geslaagd')

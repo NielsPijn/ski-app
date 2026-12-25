@@ -62,6 +62,14 @@ export class Terrain {
     net.huts.forEach((h, i) => { const [x, y] = xy([h.lat, h.lon]); S.forEach((s, f) => { huts[i * N + f] = this.blocked(x, y, s, 3) ? 0 : 1; }); });
     return { trails, huts };
   }
+  // Hoe beschut ligt elke piste, per windrichting (8 richtingen vanwaar het waait)? Kijkt tegen de wind in, tot 1,2 km: hoe hoger de berg daar, hoe meer luwte. 0 = vol in de wind, 200 = uit de wind
+  luwte(net) {
+    const r = new Uint8Array(net.trails.length * 8);
+    net.trails.forEach((t, i) => { for (let d = 0; d < 8; d++) { const a = d * Math.PI / 4, dx = Math.sin(a), dy = -Math.cos(a), P = t.g.filter((_, j) => j % 3 === 0); let s = 0;
+      for (const g of P) { const [x, y] = xy(g), h = this.at(x, y) + 5; let top = -1; for (let k = 2; k <= 46; k += 2) { const X = x + dx * k, Y = y + dy * k; if (X < 0 || Y < 0 || X >= W || Y >= H) break; top = Math.max(top, (this.at(X, Y) - h) / (k * CS)); } s += Math.max(0, Math.min(1, Math.atan(top) / R / 15)); }
+      r[i * 8 + d] = Math.round(s / P.length * 200); } });
+    return r;
+  }
   // hoeveel zon er op elk punt van een vlak valt: m = 1 zon, 0 schaduw. De rand is zacht: één punt is 26 m, preciezer weten we het niet
   light(day, f, x0 = bx0, x1 = bx1, y0 = by0, y1 = by1) {
     const s = sunPos(when(day, f)), W = x1 - x0, H = y1 - y0, lit = new Uint8Array(W * H), m = new Float32Array(W * H), fel = new Float32Array(W * H), amb = new Float32Array(W * H); let i = 0;

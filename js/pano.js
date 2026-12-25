@@ -8,6 +8,12 @@ const diep = y => (y <= ZUID ? y : ZUID + (y - ZUID) * .3) * S;                 
 const VOOR = 26, mix = (a, b, t) => a + (b - a) * t, klem = v => v < 0 ? 0 : v > 1 ? 1 : v;
 const laad = async u => { const i = new Image(); i.src = u; await i.decode(); return i; };
 
+// Welk deel van elke piste loopt langs bos? 0 tot 200. Een punt telt als er binnen 80 m aan minstens twee kanten bos staat
+export async function bosLangs(net) {
+  const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = W; c.height = D; g.drawImage(await laad('data/bos.png'), 0, 0); const b = g.getImageData(0, 0, W, D).data;
+  const bos = (x, y) => { const v = b[((y | 0) * W + (x | 0)) * 4]; return v >= 60 && v < 140; };
+  return Uint8Array.from(net.trails, t => { let n = 0; for (const q of t.g) { const [X, Y] = xy(q), x = X - x0, y = Y - y0; let k = 0; for (let a = 0; a < 8; a++) if ([2, 3].some(r => bos(x + Math.cos(a * Math.PI / 4) * r, y + Math.sin(a * Math.PI / 4) * r))) k++; if (k > 1) n++; } return Math.round(n / t.g.length * 200); });
+}
 export class Pano {
   constructor(terrain) { this.t = terrain; }
   async build(net) {
