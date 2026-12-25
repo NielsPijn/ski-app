@@ -1,0 +1,69 @@
+"""Schermtest met Playwright. Kaarttegels en weer zijn nagemaakt, de liftstand is echt (25-12-2026 09:41).
+python3 test/scherm_test.py [map voor schermafbeeldingen]"""
+import functools, http.server, io, json, math, re, sys, threading, datetime
+from pathlib import Path
+import numpy as np
+from PIL import Image
+from playwright.sync_api import sync_playwright
+ROOT = Path(__file__).resolve().parent.parent; SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+net = json.loads((ROOT / 'data/net.json').read_text()); status = json.loads((ROOT / 'test/liftstand.json').read_text())
+class Q(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Q, directory=str(ROOT))); threading.Thread(target=srv.serve_forever, daemon=True).start()
+URL = f'http://127.0.0.1:{srv.server_port}/index.html'
+# nagemaakt hoogtemodel dat door de echte hoogtes van de liftstations en kruispunten loopt
+P = np.array(net['nodes'], float); PX = (P[:, 1] + 180) / 360 * 4096; PY = (1 - np.arcsinh(np.tan(np.radians(P[:, 0]))) / math.pi) / 2 * 4096
+def tile(x, y):
+    g = (np.arange(0, 256, 8) + 4) / 256; X, Y = np.meshgrid(x + g, y + g); d2 = (X[..., None] - PX) ** 2 + (Y[..., None] - PY) ** 2 + 1e-5
+    w = 1 / d2 ** 1.6; far = np.clip((np.sqrt(d2.min(-1)) - .4) / 1.5, 0, 1); h = (w * P[:, 2]).sum(-1) / w.sum(-1) * (1 - far) + (1500 + 500 * np.sin(X * 3) * np.cos(Y * 2.3)) * far
+    v = (np.array(Image.fromarray(h.astype(np.float32)).resize((256, 256), Image.BICUBIC)) + 32768); a = np.zeros((256, 256, 3), np.uint8); a[..., 0] = v // 256; a[..., 1] = v % 256; a[..., 2] = (v % 1) * 256
+    b = io.BytesIO(); Image.fromarray(a).save(b, 'PNG'); return b.getvalue()
+def weather(cloud=20, base=-1):
+    t0 = datetime.date(2026, 12, 25); tm = [f'{t0 + datetime.timedelta(d)}T{h:02d}:00' for d in range(9) for h in range(24)]
+    return [{'hourly': {'time': tm, 'temperature_2m': [base - (e - 900) / 150 + 3 * math.sin((i % 24 - 8) / 24 * 6.28) for i in range(len(tm))], 'precipitation': [.4 if i < 40 else 0 for i in range(len(tm))], 'cloud_cover': [cloud] * len(tm), 'wind_gusts_10m': [22] * len(tm)}} for e in (900, 1350, 1800)]
+class World:
+    def __init__(s): s.status = status; s.weather = weather(); s.offline = False; s.asked = []
+    def __call__(s, r):
+        u, H = r.request.url, {'access-control-allow-origin': '*'}
+        if u.startswith('http://127.0.0.1'): return r.continue_()
+        s.asked.append(u)
+        if s.offline: return r.abort()
+        if m := re.search(r'terrarium/12/(\d+)/(\d+)', u): return r.fulfill(body=tile(int(m[1]), int(m[2])), content_type='image/png', headers=H)
+        if 'liftradar.eu' in u: return r.fulfill(json=s.status, headers=H) if 'snow-space' in u else r.fulfill(status=404, headers=H)
+        if 'open-meteo' in u: return r.fulfill(json=s.weather, headers=H)
+        r.abort()
+allopen = json.loads(json.dumps(status)); [x.__setitem__('status', 'open') for x in allopen['lifts'] + allopen['slopes']]
+def shot(pg, n):
+    if SHOTS: pg.screenshot(path=str(SHOTS / f'{n}.png'), full_page=False)
+def ok(c, m): assert c, m; print('ok ', m)
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    def page(world, nu, scheme='light', **k):
+        c = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, color_scheme=scheme, locale='nl-NL', timezone_id='Europe/Amsterdam', **k); pg = c.new_page(); pg.errors = []
+        pg.on('pageerror', lambda e: pg.errors.append(str(e))); c.route('**/*', world); pg.goto(f'{URL}?test&nu={nu}'); pg.wait_for_selector('#nu h1'); return pg
+    done = lambda pg: pg.wait_for_function("window.__pw.st&&window.__pw.files[0]&&window.__pw.sun[window.__pw.now.day]", timeout=60000)
+    # 1. alles open, 11:00
+    w = World(); w.status = allopen; pg = page(w, '2026-12-28T11:00:00%2B01:00'); done(pg); shot(pg, '1-start')
+    pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); pg.wait_for_selector('.kaartje'); shot(pg, '2-nu')
+    ok(pg.locator('#nu .kaartje').count() == 3, 'drie voorstellen'); t = pg.locator('#nu').inner_text(); print(t[:900]); ok('Alpendorf.' not in t or 'uiterlijk' not in t.lower(), 'om 11:00 geen verhaal over de terugweg')
+    ok(pg.evaluate('document.documentElement.scrollWidth') <= 390, 'niets steekt buiten beeld')
+    pg.click('[data-focus=zon]'); ok(pg.locator('[data-focus=zon]').get_attribute('aria-pressed') == 'true', 'zon voorop')
+    pg.locator('[data-neem]').first.click(); shot(pg, '3-afdaling'); ok('Welke lift pak je daarna' in pg.locator('#nu').inner_text(), 'afdaling gekozen'); pg.locator('#nu .hoofd').first.click(); ok(pg.locator('#nu .kaartje').count() >= 1, 'volgende lift geeft nieuwe voorstellen')
+    pg.click('nav [data-tab=lunch]'); shot(pg, '4-lunch'); ok(pg.locator('.hut').count() > 4, 'hutten'); print(pg.locator('#lunch').inner_text()[:700]); pg.locator('.hut').first.click(); shot(pg, '5-hut'); pg.click('[data-dicht]')
+    pg.click('nav [data-tab=kaart]'); pg.wait_for_timeout(2500); shot(pg, '6-kaart'); pg.click('nav [data-tab=nu]'); pg.locator('[data-kaart]').first.click(); pg.wait_for_timeout(1500); shot(pg, '7-route')
+    pg.click('nav [data-tab=meer]'); shot(pg, '8-meer'); ok(pg.evaluate('document.documentElement.scrollWidth') <= 390, 'Meer past'); ok(not pg.errors, f'geen fouten {pg.errors}')
+    # 2. liftstand van 25 december, in Wagrain: terugweg geblokkeerd
+    w = World(); pg = page(w, '2026-12-28T10:30:00%2B01:00', 'dark'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Grafenbergbahn 2'); t = pg.locator('#nu').inner_text(); shot(pg, '9-dicht'); ok('niet terug in Alpendorf' in t and 'Strassalmbahn is dicht' in t, 'waarschuwt als de terugweg dicht is')
+    ok('Hirschkogelbahn' not in t, 'dichte lift niet als doel')
+    # 3. laat in de middag bij Flachau
+    w = World(); w.status = allopen; pg = page(w, '2026-12-28T14:05:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Achterjet'); t = pg.locator('#nu').inner_text(); shot(pg, '10-laat'); ok('uiterlijk om' in t, 'na 14:00 bij Flachau wel over de terugweg'); pg.click('[data-terug]'); shot(pg, '11-terug'); ok('Gondel' not in pg.locator('#blad').inner_text() and 'G-Link' in pg.locator('#blad').inner_text(), 'route terug via de G-Link')
+    # 4. gps in de lift
+    l = next(l for l in net['lifts'] if l['nm'] == 'Buchaubahn'); at = lambda f: {'latitude': l['g'][0][0] + (l['g'][-1][0] - l['g'][0][0]) * f, 'longitude': l['g'][0][1] + (l['g'][-1][1] - l['g'][0][1]) * f, 'accuracy': 12}
+    w = World(); w.status = allopen; pg = page(w, '2026-12-28T11:00:00%2B01:00', geolocation=at(.3), permissions=['geolocation']); done(pg); pg.click('[data-gps]'); pg.wait_for_timeout(800); print(pg.locator('#nu h1').inner_text(), '|', pg.locator('#nu .kop').inner_text().replace('\n', ' / ')); pg.context.set_geolocation(at(.36)); pg.wait_for_timeout(1200)
+    ok(pg.locator('#nu h1').inner_text() == 'Buchaubahn' and 'Herkend met gps' in pg.locator('#nu').inner_text(), 'gps herkent de Buchaubahn')
+    # 5. zonder bronnen
+    w = World(); w.offline = True; pg = page(w, '2026-12-28T11:00:00%2B01:00'); pg.wait_for_timeout(1500); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); t = pg.locator('#nu').inner_text(); shot(pg, '12-offline'); ok('ik weet niet wat open is' in t and pg.locator('.kaartje').count() >= 1, 'zonder bronnen eerlijk en bruikbaar'); ok(not pg.errors, f'geen fouten {pg.errors}')
+    # 6. 's avonds
+    w = World(); pg = page(w, '2026-12-27T21:00:00%2B01:00'); done(pg); shot(pg, '13-avond'); ok('vooruitblik voor maandag' in pg.locator('#nu').inner_text(), 'vooruitblik in de avond')
+    b.close()
+print('schermtest geslaagd')

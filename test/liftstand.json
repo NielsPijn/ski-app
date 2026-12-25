@@ -1,0 +1,530 @@
+{
+ "_bron": "LiftRadar (liftradar.eu), CC BY 4.0, stand 25-12-2026 09:41, alleen voor tests",
+ "id": "snow-space-salzburg",
+ "fetched_at": "2026-12-25T09:41:10+01:00",
+ "lifts": [
+  {
+   "name": "5e Rodeljet",
+   "status": "open"
+  },
+  {
+   "name": "Starjet 1",
+   "status": "open"
+  },
+  {
+   "name": "1a Piggyjet ÜL",
+   "status": "open"
+  },
+  {
+   "name": "1b Hofleitenjet ÜL",
+   "status": "open"
+  },
+  {
+   "name": "Starjet 3",
+   "status": "open"
+  },
+  {
+   "name": "Achterjet",
+   "status": "open"
+  },
+  {
+   "name": "Spacejet 1",
+   "status": "open"
+  },
+  {
+   "name": "5b Bingojet ÜL",
+   "status": "open"
+  },
+  {
+   "name": "Dinojet TL",
+   "status": "open"
+  },
+  {
+   "name": "Speedyjet TL",
+   "status": "open"
+  },
+  {
+   "name": "Spacejet 2",
+   "status": "open"
+  },
+  {
+   "name": "5f Minijet",
+   "status": "open"
+  },
+  {
+   "name": "Starjet 2",
+   "status": "closed"
+  },
+  {
+   "name": "Spacejet 3",
+   "status": "closed"
+  },
+  {
+   "name": "5a SL Lackner",
+   "status": "closed"
+  },
+  {
+   "name": "13a Wagrainis Schnurlift",
+   "status": "open"
+  },
+  {
+   "name": "13b Wagrainis Zauberteppich",
+   "status": "open"
+  },
+  {
+   "name": "13c Edelweiss Schnurlift",
+   "status": "open"
+  },
+  {
+   "name": "15 Kogelalmbahn",
+   "status": "open"
+  },
+  {
+   "name": "Seilbahn Flying Mozart 1",
+   "status": "open"
+  },
+  {
+   "name": "Seilbahn Flying Mozart 2",
+   "status": "open"
+  },
+  {
+   "name": "Übungslift Flying Mozart",
+   "status": "open"
+  },
+  {
+   "name": "Bergschlepplift",
+   "status": "open"
+  },
+  {
+   "name": "Egglift",
+   "status": "open"
+  },
+  {
+   "name": "20 G-LINK Wagrain (130 Personen)",
+   "status": "open"
+  },
+  {
+   "name": "21 Grafenbergbahn 1",
+   "status": "open"
+  },
+  {
+   "name": "22 Grafenbergbahn 2",
+   "status": "open"
+  },
+  {
+   "name": "23a Schlepplift Grafenberg",
+   "status": "open"
+  },
+  {
+   "name": "23b Übungslift Grafenberg",
+   "status": "open"
+  },
+  {
+   "name": "6er Sesselbahn Hachau",
+   "status": "open"
+  },
+  {
+   "name": "Sonntagskogelbahn 1",
+   "status": "open"
+  },
+  {
+   "name": "Sonntagskogelbahn 2",
+   "status": "open"
+  },
+  {
+   "name": "Rote 8er Gondel 1",
+   "status": "closed"
+  },
+  {
+   "name": "Rote 8er Gondel 2",
+   "status": "closed"
+  },
+  {
+   "name": "Tubingbahn",
+   "status": "closed"
+  },
+  {
+   "name": "14 Topliner - Mulde",
+   "status": "closed"
+  },
+  {
+   "name": "Buchaubahn",
+   "status": "open"
+  },
+  {
+   "name": "Obergassalmbahn",
+   "status": "open"
+  },
+  {
+   "name": "Tellerlift Obergassalm",
+   "status": "open"
+  },
+  {
+   "name": "Alpendorf Gondelbahn",
+   "status": "open"
+  },
+  {
+   "name": "Gernkogelbahn",
+   "status": "open"
+  },
+  {
+   "name": "Tellerlift Kreistenalm",
+   "status": "open"
+  },
+  {
+   "name": "Tellerlift Hetzenbichl",
+   "status": "open"
+  },
+  {
+   "name": "Sonntagskogelbahn 3",
+   "status": "closed"
+  },
+  {
+   "name": "Hirschkogelbahn",
+   "status": "closed"
+  },
+  {
+   "name": "Strassalmbahn",
+   "status": "closed"
+  },
+  {
+   "name": "32 Stegbachlift",
+   "status": "closed"
+  },
+  {
+   "name": "35b Übungslift Obergassalm",
+   "status": "closed"
+  },
+  {
+   "name": "65 SL Hahnbaum",
+   "status": "closed"
+  }
+ ],
+ "slopes": [
+  {
+   "name": "1 Hermann Maier Weltcupstrecke (Abfahrt Starjet 1)",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "2 Abfahrt Skiweg (Starjet 2 Bergstation bis Spacejet 2 Talstation)",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "3 Abfahrt Starjet 3",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "4 Abfahrt Achterjet",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "5 Abfahrt Spacejet 1",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "6 Abfahrt Spacejet 2",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "6a Abfahrt Spacejet 2",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "7a Abfahrt Spacejet 3 (links)",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "L Abfahrt Starjet 2",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "4a Verbindungsabfahrt (Waldgasthof - Abfahrt Achterjet)",
+   "difficulty": "easy",
+   "status": "closed"
+  },
+  {
+   "name": "5a Zeitmessstrecke",
+   "difficulty": "intermediate",
+   "status": "closed"
+  },
+  {
+   "name": "7 Abfahrt Spacejet 3 (rechts)",
+   "difficulty": "intermediate",
+   "status": "closed"
+  },
+  {
+   "name": "18a Übungshang Flying Mozart",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "23a Piste Grafenberg Schlepplift",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "11 Rote 8er Talabfahrt",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "17 Abfahrt Flying Mozart",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "11 Skiweg Rote 8er",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "12 Abfahrt Rote 8er",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "10 Verbindung Panorama Link – Achterjet",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "12 Skiweg Rote 8er",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "13a Wagrainis Übungshang",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "13c Übungshang Edelweiss",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "14 Kammabfahrt",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "14 Steilhang Mulde",
+   "difficulty": "difficult",
+   "status": "open"
+  },
+  {
+   "name": "15 Kogelalmabfahrt",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "16 Flying Mozart Talabfahrt",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "18b Bergschleppliftabfahrt",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "18c Eggliftabfahrt",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "21 Kühberg Talabfahrt",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "22 Grafenberg Abfahrt 1",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "23b Übungshang Grafenberg",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "24 Hachau Abfahrt",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "24 Skiroute Hachau",
+   "difficulty": "ski_route",
+   "status": "open"
+  },
+  {
+   "name": "25 Sonntagskogel 1",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "25 Spathkogel",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "25a Skiweg Sonntagskogel",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "26 Sonntagskogel 2",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "14 Skiweg Topliner",
+   "difficulty": "easy",
+   "status": "closed"
+  },
+  {
+   "name": "15 Giftabfahrt",
+   "difficulty": "difficult",
+   "status": "closed"
+  },
+  {
+   "name": "16a Hintere Widmoos",
+   "difficulty": "intermediate",
+   "status": "closed"
+  },
+  {
+   "name": "16b Vordere Widmoos - FIS Strecke",
+   "difficulty": "intermediate",
+   "status": "closed"
+  },
+  {
+   "name": "16c Skiroute Standard",
+   "difficulty": "ski_route",
+   "status": "closed"
+  },
+  {
+   "name": "22 Vierer Abfahrt",
+   "difficulty": "intermediate",
+   "status": "closed"
+  },
+  {
+   "name": "21 Skiroute Froadl",
+   "difficulty": "ski_route",
+   "status": "closed"
+  },
+  {
+   "name": "25 Spathkogel Steilhang",
+   "difficulty": "difficult",
+   "status": "closed"
+  },
+  {
+   "name": "30 Sonntagskogel",
+   "difficulty": "intermediate",
+   "status": "open"
+  },
+  {
+   "name": "30 Habergeiss-Ritt",
+   "difficulty": "difficult",
+   "status": "open"
+  },
+  {
+   "name": "31 Hirschkogel",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "33 Einfahrt Kessel",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "34 Buchau Skiweg",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "35 Obergass",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "35a Übungshang Obergass",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "35b Übungshang Obergass",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "36 Talabfahrt Alpendorf",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "37a Übungshang Kreisten",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "Übungshang Hubangerl (Hahnbaum)",
+   "difficulty": "easy",
+   "status": "open"
+  },
+  {
+   "name": "31 Hirschkogel",
+   "difficulty": "intermediate",
+   "status": "closed"
+  },
+  {
+   "name": "32 Stegbach Abfahrt",
+   "difficulty": "difficult",
+   "status": "closed"
+  },
+  {
+   "name": "32a Schlangengrube",
+   "difficulty": "difficult",
+   "status": "closed"
+  },
+  {
+   "name": "33 Hexenschuss",
+   "difficulty": "difficult",
+   "status": "closed"
+  },
+  {
+   "name": "34 Buchau Abfahrt",
+   "difficulty": "intermediate",
+   "status": "closed"
+  },
+  {
+   "name": "35 Obergass",
+   "difficulty": "intermediate",
+   "status": "closed"
+  },
+  {
+   "name": "36 Talabfahrt Alpendorf",
+   "difficulty": "intermediate",
+   "status": "closed"
+  },
+  {
+   "name": "Großunterberg (Hahnbaum)",
+   "difficulty": "easy",
+   "status": "closed"
+  },
+  {
+   "name": "Umfahrung Hahnbaumalm (Hahnbaum)",
+   "difficulty": "easy",
+   "status": "closed"
+  }
+ ]
+}

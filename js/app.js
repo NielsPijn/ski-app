@@ -1,0 +1,315 @@
+// Scherm en gegevens. De rekenregels staan in core.js, zon en schaduw in terrain.js.
+import * as C from './core.js';
+import { Terrain, N, frameAt, BOUNDS } from './terrain.js';
+
+const $ = id => document.getElementById(id), { hm } = C;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('pw-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('pw-' + k, JSON.stringify(v)); } catch { /* vol of geblokkeerd */ } } };
+const param = new URLSearchParams(location.search);          // ?nu=2026-12-28T12:00:00%2B01:00 om een ander tijdstip te bekijken
+const HOUR = 36e5, FEEDS = ['snow-space-salzburg', 'shuttleberg-flachauwinkl-kleinarl'].map(x => `https://liftradar.eu/json/at/${x}.details.json`);
+const km = m => (m / 1000).toFixed(1).replace('.', ',') + ' km';
+
+const S = {
+  net: null, st: null, files: [], stAt: null, wx: null, wxAt: null, sun: {}, terrain: new Terrain(), load: '', loc: null, near: [], fixes: [], gps: 'uit',
+  focus: new Set(store.get('focus', [])), allow: store.get('allow', { b: true, r: true, z: true }), base: store.get('base', 'Alpendorf'), done: new Set(store.get('done', [])),
+  own: store.get('own', {}), svc: store.get('svc', {}), lunch: new Set(store.get('lunch', [])), run: null, tab: 'nu', more: false, hl: null, err: {},
+};
+
+// ---------- tijd ----------
+function clock() {
+  const now = param.get('nu') ? new Date(param.get('nu')) : new Date();
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vienna', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map(x => [x.type, x.value]));
+  const today = `${p.year}-${p.month}-${p.day}`, min = p.hour * 60 + +p.minute;
+  if (min >= 480 && min <= 975) return { today, day: today, min, live: true };
+  const d = new Date(today + 'T12:00:00Z'); if (min > 975) d.setUTCDate(d.getUTCDate() + 1);
+  return { today, day: d.toISOString().slice(0, 10), min: 600, live: false };       // buiten skitijd: vooruitblik op 10:00
+}
+const at = iso => iso ? new Date(iso.replace(/\.\d+/, '')).toLocaleString('nl-NL', { timeZone: 'Europe/Vienna', weekday: 'short', hour: '2-digit', minute: '2-digit' }) : null;
+
+// ---------- gegevens ----------
+async function getJson(u, ms = 15000) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) throw Error(r.status); return await r.json(); } finally { clearTimeout(t); } }
+async function loadStatus(force) {
+  const old = store.get('status', null); if (old) S.files = old.files;
+  if (!force && old && Date.now() - old.t < HOUR) return;                            // LiftRadar vraagt om hooguit één keer per uur
+  const got = await Promise.allSettled(FEEDS.map(u => getJson(u)));
+  const slim = (f, i) => f.status === 'fulfilled' && Array.isArray(f.value.lifts) ? { fetched_at: f.value.fetched_at, lifts: f.value.lifts.map(l => ({ name: String(l.name), status: l.status })), slopes: (f.value.slopes || []).map(s => ({ name: String(s.name), difficulty: s.difficulty, status: s.status })) } : old?.files?.[i] ?? null;
+  S.err.status = got[0].status === 'rejected'; S.files = got.map(slim); if (!S.err.status) store.set('status', { t: Date.now(), files: S.files });
+}
+async function loadWeather(force) {
+  const old = store.get('weer', null); if (old) { S.wx = old.v; S.wxAt = old.t; }
+  if (!force && old && Date.now() - old.t < HOUR) return;
+  try {
+    const w = await getJson('https://api.open-meteo.com/v1/forecast?latitude=47.31,47.31,47.31&longitude=13.27,13.27,13.27&elevation=900,1350,1800&hourly=temperature_2m,precipitation,cloud_cover,wind_gusts_10m&timezone=Europe%2FVienna&past_days=2&forecast_days=7');
+    if (!Array.isArray(w)) throw Error('weer');
+    S.wx = w.map(x => ({ time: x.hourly.time, T: x.hourly.temperature_2m, P: x.hourly.precipitation, c: x.hourly.cloud_cover, g: x.hourly.wind_gusts_10m })); S.wxAt = Date.now(); store.set('weer', { t: S.wxAt, v: S.wx }); S.err.weer = false;
+  } catch { S.err.weer = true; }
+}
+function weather(ele, min, day = S.now.day) {
+  if (!S.wx) return null;
+  const i = S.wx[0].time.indexOf(`${day}T${hm(Math.floor(min / 60) * 60)}`); if (i < 0 || S.wx[0].T[i] == null) return null;
+  const E = [900, 1350, 1800], a = ele < 1350 ? 0 : 1, u = Math.max(-.5, Math.min(1.6, (ele - E[a]) / 450)), g = (k, j) => { const p = S.wx[a][k][j] ?? 0, q = S.wx[a + 1][k][j] ?? 0; return p + (q - p) * u; };
+  let fresh = 0, rain = 0, melt = false;
+  for (let j = Math.max(0, i - 36); j < i; j++) { const T = g('T', j), P = Math.max(0, g('P', j)); if (T > 1.5) melt = true; if (j >= i - 24) T <= 1 ? fresh += P : rain += P; }   // 1 mm neerslag onder 1 graad = ongeveer 1 cm sneeuw
+  return { T: g('T', i), P: Math.max(0, g('P', i)), cloud: Math.max(0, Math.min(1, g('c', i) / 100)), wind: g('g', i), fresh, rain, melt };
+}
+const pack = a => btoa(String.fromCharCode(...a)), unpack = s => Uint8Array.from(atob(s), c => c.charCodeAt());
+function sunTable(day) {
+  if (S.sun[day]) return S.sun[day];
+  const key = 'zon-' + day, id = S.net.data + S.net.huts.length, o = store.get(key, null);
+  if (o && o.id === id) return S.sun[day] = { trails: unpack(o.t), huts: unpack(o.h) };
+  if (!S.terrain.dem) return null;
+  const r = S.terrain.day(S.net, day); store.set(key, { id, t: pack(r.trails), h: pack(r.huts) }); return S.sun[day] = r;
+}
+const sunAt = (i, min, tab) => { if (!tab) return null; const f = frameAt(min), a = Math.floor(f), b = Math.min(N - 1, a + 1), v = tab.trails[i * N + a]; return (v + (tab.trails[i * N + b] - v) * (f - a)) / 200; };
+let terrainJob = null;
+const needTerrain = () => terrainJob ??= S.terrain.load((n, t) => { S.load = `Zonkaart laden: ${n} van ${t} (eenmalig)`; const e = $('laad'); if (e) e.textContent = S.load; }).then(() => { S.load = ''; S.err.zon = false; for (const k of Object.keys(localStorage)) if (k.startsWith('pw-zon-') && k.slice(7) < S.now.today) localStorage.removeItem(k); }, () => { terrainJob = null; S.load = ''; S.err.zon = true; });
+
+// ---------- context voor de rekenkern ----------
+function recompute() {
+  if (S.own.day !== S.now.today) S.own = { day: S.now.today, v: {} };
+  S.st = C.readStatus(S.net, S.files, S.own.v);
+  const c = { st: S.st, allow: S.allow }; S.neck = C.bottlenecks(S.net, c); S.late = C.latest(S.net, home(), c);
+}
+const home = () => S.net.base[S.base] || S.net.base.Alpendorf;
+function ctx() { const tab = sunTable(S.now.day); return { st: S.st, allow: S.allow, t: S.now.min, done: S.done, neck: S.neck, late: S.late, sun: (i, m) => sunAt(i, m, tab), weather: (e, m) => weather(e, m) }; }
+
+// ---------- bouwstenen ----------
+const KL = { b: 'blauw', r: 'rood', z: 'zwart' };
+const badge = s => s.no ? `<span class="no ${s.d}" aria-label="piste ${esc(s.no)}, ${KL[s.d]}">${esc(s.no)}</span>` : `<span class="no ${s.d}" aria-label="${KL[s.d]}e piste">&nbsp;</span>`;
+const names = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' of ' + a.at(-1) : a[0] || '';
+const uniq = a => [...new Set(a)];
+const stepList = st => `<ol class="st">${st.map(s => s.t === 'p' ? `<li>${badge(s)}<span>${esc(s.nm || 'Piste')} <span class="mut">${km(s.len)}</span></span></li>` : s.t === 'l' ? `<li class="l">Lift: ${esc(s.nm)}${S.st.lift[s.i] === 'unknown' ? ' <span class="mut">(status onbekend)</span>' : ''}</li>` : `<li>Stukje lopen, ${s.len} m</li>`).join('')}</ol>`;
+const title = o => { const p = o.steps.filter(s => s.t === 'p'), big = p.filter(s => s.len > .12 * o.len); return uniq((big.length ? big : p).map(s => s.nm || KL[s.d] + 'e piste')).slice(0, 3).join(', '); };
+function sheet(html, on) { $('bladin').innerHTML = html + '<div class="rij"><button data-dicht>Sluiten</button></div>'; on?.($('bladin')); if (!$('blad').open) $('blad').showModal(); $('blad').scrollTop = 0; }
+const closeSheet = () => $('blad').open && $('blad').close();
+$('blad').addEventListener('click', e => { if (e.target === $('blad') || e.target.closest('[data-dicht]')) closeSheet(); });
+
+function queueLine(o) {
+  const l = o.lifts[0], nm = esc(S.net.lifts[l.i].nm);
+  if (!l.level) return S.focus.has('rustig') ? `<li>Rij: geen knelpunt bekend bij ${nm}</li>` : '';
+  return `<li class="rij2">${l.level > 1 ? 'Grote kans' : 'Kans'} op een rij bij ${nm}: ${esc(l.why.join(', '))}</li>`;
+}
+function facts(o, banner) {
+  const r = [];
+  if (o.sun == null) r.push('<li>Zon: nog niet berekend</li>');
+  else if (o.w?.cloud > .8) r.push('<li class="schaduw">Bewolkt, weinig zon verwacht</li>');
+  else r.push(`<li class="${o.sun >= .5 ? 'zon' : 'schaduw'}">${o.sun >= .95 ? 'Helemaal in de zon' : o.sun <= .05 ? 'In de schaduw' : Math.round(o.sun * 100) + '% in de zon'}</li>`);
+  if (o.snow) r.push(`<li class="sneeuw">Sneeuw waarschijnlijk ${o.snow.label}</li>`);
+  if (S.done.size) r.push(`<li class="nieuw">${o.fresh > .7 ? 'Nieuw voor jou' : o.fresh < .25 ? 'Al gedaan' : 'Deels nieuw'}</li>`);
+  r.push(queueLine(o));
+  if (o.unknown > .3) r.push('<li>Onbekend of deze pistes open zijn, let op de borden</li>');
+  if (!banner && o.slack != null) {
+    if (o.slack === -Infinity) { const b = C.blockers(S.net, o.end, home(), { st: S.st, allow: S.allow }); r.push(`<li class="let">Van daar kom je op ski's niet terug in ${esc(S.base)}${b.length ? `: ${esc(names(b))} is dicht` : ''}</li>`); }
+    else if (o.slack < 0) r.push(`<li class="let">Dan haal je de laatste lift naar ${esc(S.base)} waarschijnlijk niet</li>`);
+    else if (o.slack < C.RULES.warn && needsLift(o.end)) r.push(`<li class="let">Daarna uiterlijk om ${hm(S.now.min + o.min + o.slack)} richting ${esc(S.base)}</li>`);
+  }
+  return `<ul class="f">${r.join('')}</ul>`;
+}
+const needsLift = n => { const P = C.paths(S.net, [n], { st: S.st, allow: S.allow }, { lifts: false }); return !home().some(b => P.D[b] < Infinity); };
+
+// ---------- tab Nu ----------
+let shown = [];
+function renderNu() {
+  const el = $('nu'), net = S.net, extra = S.now.live ? '' : `<div class="meld"><p>De liften draaien van 08:30 tot 16:00. Je ziet een vooruitblik voor ${new Date(S.now.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long' })} 10:00.</p></div>`;
+  if (!S.loc) {
+    const first = net.lifts.map((l, i) => i).filter(i => home().includes(net.lifts[i].s[0]) && net.lifts[i].ty !== 'sleep');
+    el.innerHTML = `<h1>In welke lift zit je?</h1>${extra}<div class="rij vast"><button class="hoofd" data-gps>${S.gps === 'zoekt' ? 'Locatie zoeken…' : 'Gebruik mijn locatie'}</button></div>${gpsNote()}
+      <div class="rij">${(S.near.length ? S.near : first).map(liftBtn).join('')}<button data-kies>Andere lift</button></div>${standLine()}`;
+    return;
+  }
+  const L = S.loc, start = C.startOf(net, L), c = ctx(), T = S.now.min;
+  const where = L.kind === 'lift' ? ['Je zit in', net.lifts[L.i].nm] : L.kind === 'piste' ? ['Je bent op piste', `${net.trails[L.i].no} ${net.trails[L.i].nm}`] : ['Je bent bij', L.nm];
+  const sure = L.manual ? '' : L.sure ? '<p class="mut">Herkend met gps</p>' : '<p class="mut">Weet ik niet zeker. Klopt het niet? Tik je lift aan:</p>';
+  let h = `<div class="kop"><div><p class="mut" style="margin:0">${where[0]}</p><h1>${esc(where[1])}</h1>${sure}</div><button data-kies>Wijzig</button></div>${extra}`;
+  if (!L.manual && !L.sure) h += `<div class="rij">${S.near.filter(i => !(L.kind === 'lift' && i === L.i)).slice(0, 3).map(liftBtn).join('')}</div>`;
+  if (S.run) {
+    const o = S.run;
+    h += `<div class="kaartje"><h2>Je afdaling</h2>${stepList(o.steps)}<h3>Welke lift pak je daarna?</h3><div class="rij vast">${o.lifts.map(l => `<button class="hoofd" data-lift="${l.i}">${esc(net.lifts[l.i].nm)}</button>`).join('')}</div><div class="rij"><button data-kies>Andere lift</button><button data-kaart="-1">Op de kaart</button><button data-anders>Toch een andere afdaling</button></div></div>`;
+    el.innerHTML = h + standLine(); return;
+  }
+  const stuck = S.late[start] < 0, hurry = !stuck && S.late[start] - T < C.RULES.warn && needsLift(start);
+  if (stuck) { const b = C.blockers(net, start, home(), c); h += `<div class="meld"><p><b>Op ski's kom je nu niet terug in ${esc(S.base)}.</b></p><p>${b.length ? esc(names(b)) + ' is dicht volgens de laatste liftstand.' : 'Er is geen open route.'} Kijk op de borden, of reken op bus of taxi.</p></div>`; }
+  else if (hurry) h += `<div class="meld"><p><b>Ga uiterlijk om ${hm(S.late[start])} richting ${esc(S.base)}.</b></p><p>Daarna haal je de laatste liften misschien niet meer.</p><div class="rij"><button data-terug>Route terug</button></div></div>`;
+  h += `<div class="rij" role="group" aria-label="Wat telt nu het zwaarst?">${[['zon', 'Zon'], ['sneeuw', 'Sneeuw'], ['rustig', 'Rustig'], ['nieuw', 'Nieuw']].map(([k, n]) => `<button data-focus="${k}" aria-pressed="${S.focus.has(k)}">${n}</button>`).join('')}</div>`;
+  shown = C.rank(net, C.descents(net, start, c), S.focus);
+  const n = S.more ? shown.length : 3;
+  h += shown.slice(0, n).map((o, i) => `<article class="kaartje"><div class="nrs">${o.steps.filter(s => s.t === 'p').slice(0, 6).map(badge).join('')}</div><h2>${esc(title(o))}</h2>
+    <p>${km(o.len)}, ${o.drop} m omlaag, ongeveer ${Math.max(1, Math.round(o.min))} min. Je komt uit bij <b>${esc(names(o.lifts.slice(0, 3).map(l => net.lifts[l.i].nm)))}</b>.</p>${facts(o, stuck || hurry)}
+    <div class="rij vast"><button class="hoofd" data-neem="${i}">Deze neem ik</button><button data-kaart="${i}">Kaart</button></div></article>`).join('');
+  if (!shown.length) h += '<div class="kaartje"><p>Vanaf hier vind ik geen open afdaling naar een open lift. Kijk op de borden, of kies een andere lift.</p></div>';
+  const over = net.lifts.map((l, i) => i).filter(i => S.st.lift[i] !== 'closed' && (net.lifts[i].s[0] === start || net.lifts[i].both && net.lifts[i].s.at(-1) === start) && !(L.kind === 'lift' && L.i === i));
+  h += `<div class="rij">${shown.length > 3 ? `<button data-meer>${S.more ? 'Minder tonen' : `Alle ${shown.length} afdalingen`}</button>` : ''}${over.map(i => `<button data-lift="${i}" data-van="${start}">Overstappen: ${esc(net.lifts[i].nm)}</button>`).join('')}${stuck || hurry ? '' : `<button data-terug>Route naar ${esc(S.base)}</button>`}</div>`;
+  el.innerHTML = h + standLine();
+}
+const liftBtn = i => `<button data-lift="${i}">${esc(S.net.lifts[i].nm)}${S.st.lift[i] === 'closed' ? ' (dicht)' : ''}</button>`;
+const gpsNote = () => S.gps === 'geweigerd' ? '<p class="mut">Je iPhone geeft de locatie niet door. Zet die aan bij Instellingen, Privacy, Locatievoorzieningen. Of tik je lift aan.</p>' : S.gps === 'ver' ? '<p class="mut">Je bent niet in het skigebied. Kies een lift om te proberen.</p>' : '';
+function standLine() {
+  const a = at(S.files[0]?.fetched_at), w = S.wxAt ? at(new Date(S.wxAt).toISOString()) : null;
+  const old = a && S.now.live && !S.files[0].fetched_at.startsWith(S.now.today);
+  return `<div class="stand"><p>${old ? '<b>De liftstand is niet van vandaag.</b> ' : ''}${a ? `Liftstand van ${a}${S.err.status ? ', vernieuwen lukte niet' : ''}.` : S.err.status ? 'Liftstand niet geladen: ik weet niet wat open is.' : 'Liftstand laden…'} ${w ? `Weer van ${w}.` : S.err.weer ? 'Weer niet geladen.' : ''}</p><p id="laad">${S.load || (S.err.zon ? 'Zonkaart niet geladen, probeer het met wifi.' : '')}</p></div>`;
+}
+function pickLift(i, back) { S.loc = { kind: 'lift', i, manual: Date.now(), sure: true, back }; S.run = null; S.more = false; closeSheet(); show('nu'); window.scrollTo(0, 0); }
+function chooser() {
+  const G = [['In de buurt', S.near], ['Alpendorf', []], ['Wagrain, Grafenberg', []], ['Flachau, Grießenkar', []], ['Flachauwinkl, Kleinarl', []]];
+  S.net.lifts.forEach((l, i) => { const [la, lo] = S.net.nodes[l.s[0]]; G[la < 47.312 && lo > 13.31 ? 4 : lo < 13.2627 ? 1 : lo < 13.3125 && la < 47.332 ? 2 : 3][1].push(i); });
+  sheet(`<h1>In welke lift zit je?</h1>${G.filter(g => g[1].length).map(([n, a]) => `<h3>${n}</h3><div class="lijst">${a.map(i => `<button data-lift="${i}">${esc(S.net.lifts[i].nm)}<span class="${S.st.lift[i] === 'closed' ? 'dicht' : ''}">${{ open: 'open', closed: 'dicht', unknown: 'onbekend' }[S.st.lift[i]]}</span></button>`).join('')}</div>`).join('')}`);
+}
+function routeHome() {
+  const start = S.loc ? C.startOf(S.net, S.loc) : null; if (start == null) return;
+  const c = ctx(), P = C.paths(S.net, [start], c), t = home().filter(b => P.D[b] < Infinity).sort((a, b) => P.D[a] - P.D[b])[0];
+  if (t == null) return sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Met de huidige liftstand is er geen route op ski's.</p>`);
+  const p = P.to(t), st = C.steps(S.net, p), n = st.filter(s => s.t === 'l').length;
+  sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Ongeveer ${Math.round(P.D[t])} min, ${n} ${n === 1 ? 'lift' : 'liften'}. Wachtrijen komen daar nog bij.</p>${n ? `<p>Uiterlijk om ${hm(S.late[start])} weg, gerekend met rustig skiën en ${C.RULES.waitSafe} min per lift.</p>` : ''}${stepList(st)}<div class="rij"><button data-toon>Op de kaart</button></div>`, b => b.querySelector('[data-toon]').onclick = () => { S.hl = p; closeSheet(); show('kaart'); });
+}
+
+// ---------- tab Lunch ----------
+const SV = { tafel: 'Bediening aan tafel', beide: 'Bediening aan tafel én zelfbediening', zelf: 'Zelfbediening' };
+const DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'], NLD = { Mo: 'ma', Tu: 'di', We: 'wo', Th: 'do', Fr: 'vr', Sa: 'za', Su: 'zo', PH: 'feestdagen' };
+function closedToday(oh) { if (!oh) return false; const d = new Date(S.now.day + 'T12:00').getDay(), k = oh.split(' ')[0].split(','); const hit = k.some(x => { const [a, b] = x.split('-').map(y => DAYS.indexOf(y)); return b == null ? a === d : a < 0 ? false : a <= b ? d >= a && d <= b : d >= a || d <= b; }); return /^[A-Z][a-z]/.test(oh) && !hit; }
+let huts = [];
+function hutInfo(x, c, tab) {
+  const h = x.h, svc = S.svc[h.nm] || h.svc, f = Math.round(frameAt(S.now.min + x.min)); let sun = null, txt = 'Zon: nog niet berekend';
+  if (tab) { const v = k => tab.huts[x.i * N + k]; sun = !!v(f); if (sun) { let e = f; while (e + 1 < N && v(e + 1)) e++; txt = e >= N - 2 ? 'Zon tot het eind van de middag' : 'Zon tot ongeveer ' + hm(480 + (e + 1) * 30); } else { let e = f; while (e < N && !v(e)) e++; txt = e < N ? 'Nu schaduw, zon vanaf ' + hm(480 + e * 30) : 'Schaduw'; } }
+  const w = weather(S.net.nodes[h.n][2], S.now.min + x.min); if (w?.cloud > .8) { txt = 'Bewolkt'; }
+  const score = ({ tafel: 3, beide: 2.6, zelf: -1 }[svc] ?? 1) + (sun ? 1.6 : 0) * (1 - .8 * (w?.cloud ?? 0)) - x.min / 12 + (h.music && S.lunch.has('muziek') ? 1 : 0) - (h.bar ? 1.2 : 0) - (closedToday(h.oh) ? 4 : 0);
+  return { ...x, svc, sun, txt, score };
+}
+function renderLunch() {
+  const el = $('lunch');
+  if (!S.loc) { el.innerHTML = '<h1>Lunch</h1><p>Kies eerst op het tabblad Nu in welke lift je zit. Dan weet ik welke hutten je kunt bereiken.</p><div class="rij"><button data-kies>Kies je lift</button></div>'; return; }
+  const c = ctx(), tab = sunTable(S.now.day), F = S.lunch;
+  const all = C.lunch(S.net, C.startOf(S.net, S.loc), c).map(x => hutInfo(x, c, tab)).sort((a, b) => b.score - a.score);
+  huts = all.filter(x => (!F.has('bediening') || x.svc === 'tafel' || x.svc === 'beide') && (!F.has('zon') || x.sun) && (!F.has('muziek') || x.h.music) && (!F.has('dichtbij') || x.min <= 15) && !(x.h.bar && !F.has('muziek')));
+  const unk = all.filter(x => !x.svc && !x.h.bar).length;
+  el.innerHTML = `<h1>Lunch</h1><p class="mut">Vanaf ${esc(S.loc.kind === 'lift' ? S.net.lifts[S.loc.i].nm : 'je plek')}, gerekend vanaf ${hm(S.now.min)}</p>
+    <div class="rij" role="group" aria-label="Filter hutten">${[['bediening', 'Bediening'], ['zon', 'Zon'], ['muziek', 'Muziek'], ['dichtbij', 'Binnen 15 min']].map(([k, n]) => `<button data-lf="${k}" aria-pressed="${F.has(k)}">${n}</button>`).join('')}</div>
+    ${huts.slice(0, 12).map((x, i) => `<button class="hut" data-hut="${i}"><span class="r"><b>${esc(x.h.nm)}</b><span>${Math.max(1, Math.round(x.min))} min</span></span><span>${x.svc ? SV[x.svc] : 'Bediening: weet ik niet'}</span><br><span class="mut">${x.txt}${x.lifts ? `, ${x.lifts} ${x.lifts > 1 ? 'liften' : 'lift'}` : ', zonder lift'}${closedToday(x.h.oh) ? ', vandaag dicht volgens OpenStreetMap' : ''}</span></button>`).join('') || '<div class="kaartje"><p>Geen hut die aan alles voldoet.</p></div>'}
+    <p class="mut">${unk ? `Van ${unk} bereikbare hutten weet ik niet of er bediening is. Ben je er geweest? Tik de hut aan en vul het in, dan onthoudt de app het.` : ''} Ook met bediening, maar niet op mijn kaart: Lisa Alm (Flachau) en Almstadl (aan piste 17).</p>${standLine()}`;
+}
+function hutSheet(x) {
+  const h = x.h, st = C.steps(S.net, x.last != null && !x.path.some(e => e.t === 'p' && e.i === x.last) ? [...x.path, { t: 'p', i: x.last }] : x.path), oh = h.oh?.replace(/Mo|Tu|We|Th|Fr|Sa|Su|PH/g, d => NLD[d]);
+  sheet(`<h1>${esc(h.nm)}</h1><p>${x.svc ? SV[x.svc] + '.' : 'Ik weet niet of hier bediening is.'}${h.note ? ` ${esc(h.note)}.` : ''}</p><p class="mut">${x.txt}. ${S.net.nodes[h.n][2]} m hoog.${oh ? ` Open volgens OpenStreetMap: ${esc(oh)}.` : ''}${h.src ? ` Bron: ${esc(h.src)}.` : ''}${h.about ? ' De plek is bij benadering.' : ''}</p>
+    <h3>Hoe kom je er?</h3><p>Ongeveer ${Math.max(1, Math.round(x.min))} min, zonder wachtrijen.</p>${st.length ? stepList(st) : '<p>Hij ligt vlak bij het bergstation.</p>'}
+    <h3>Hoe is de bediening?</h3><div class="rij">${[['tafel', 'Aan tafel'], ['zelf', 'Zelf halen'], ['beide', 'Allebei']].map(([k, n]) => `<button data-svc="${k}" aria-pressed="${x.svc === k}">${n}</button>`).join('')}</div>
+    <div class="rij"><button data-toon>Op de kaart</button>${/^https?:/.test(h.web || '') ? `<a href="${esc(h.web)}" target="_blank" rel="noopener">Website</a>` : ''}</div>`, b => {
+    b.querySelectorAll('[data-svc]').forEach(k => k.onclick = () => { S.svc[h.nm] = k.dataset.svc; store.set('svc', S.svc); closeSheet(); renderLunch(); });
+    b.querySelector('[data-toon]').onclick = () => { S.hl = x.last != null ? [...x.path, { t: 'p', i: x.last }] : x.path; closeSheet(); show('kaart'); map?.setView([h.lat, h.lon], 14); };
+  });
+}
+
+// ---------- tab Kaart ----------
+let map = null, relief = null, lines = [], liftL = [], hlL = null, me = null, frame = 4, follow = true; const pics = {};
+const COL = { b: '#1c66c9', r: '#d3122a', z: '#111' };
+function initMap() {
+  map = L.map('map', { zoomControl: true, attributionControl: false, preferCanvas: true, minZoom: 11, maxZoom: 17 }); { const n = S.net.nodes[S.loc ? C.startOf(S.net, S.loc) : home()[0]]; map.setView([n[0], n[1]], 13); } map.setMaxBounds(L.latLngBounds(BOUNDS).pad(.15));
+  const z = () => { const k = map.getZoom(), c = $('map').classList; c.toggle('z13', k >= 13); c.toggle('z14', k >= 14); }; map.on('zoomend', z); z();
+  const ren = L.canvas({ tolerance: 12 }), best = {};
+  S.net.trails.forEach((t, i) => { lines[i] = L.polyline(t.g, { renderer: ren, color: COL[t.d], weight: 4 }).on('click', () => pisteSheet(i)).addTo(map); const k = t.no + t.d; if (t.no && (!best[k] || best[k].len < t.len)) best[k] = t; });
+  S.net.lifts.forEach((l, i) => { liftL[i] = L.polyline(l.g, { renderer: ren, weight: 3 }).on('click', () => liftSheet(i)).addTo(map); });
+  for (const t of Object.values(best)) L.marker(t.g[t.g.length >> 1], { interactive: false, icon: L.divIcon({ className: 'lab p', html: `<span style="background:${COL[t.d]}">${esc(t.no)}</span>` }) }).addTo(map);
+  for (const h of S.net.huts) if (!h.bar) L.circleMarker([h.lat, h.lon], { renderer: ren, radius: 6, color: '#111', weight: 1.5, fillColor: '#ffc72c', fillOpacity: 1 }).bindTooltip(esc(h.nm), { permanent: false }).addTo(map);
+  S.net.lifts.forEach((l, i) => { const a = l.g[0], b = l.g.at(-1); l.lab = L.marker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], { interactive: false, icon: L.divIcon({ className: 'lab lift', html: `<span>${esc(l.nm)}</span>` }) }).addTo(map); });
+}
+async function renderMap() {
+  if (!map) initMap(); map.invalidateSize();
+  S.net.trails.forEach((t, i) => { const x = S.st.trail[i] === 'closed'; lines[i].setStyle({ color: x ? '#7b8794' : COL[t.d], dashArray: x ? '3 7' : null, opacity: x ? .8 : 1 }); });
+  S.net.lifts.forEach((l, i) => { const s = S.st.lift[i]; liftL[i].setStyle({ color: s === 'closed' ? '#b00d20' : s === 'open' ? '#111' : '#69707a', dashArray: s === 'open' ? null : '6 7' }); l.lab.getElement()?.classList.toggle('dicht', s === 'closed'); });
+  if (hlL) hlL.remove(), hlL = null;
+  if (S.hl) { const g = S.hl.map(e => e.t === 'p' ? S.net.trails[e.i].g : e.t === 'l' ? S.net.lifts[e.i].g : null).filter(Boolean); if (g.length) { hlL = L.featureGroup([L.polyline(g, { color: '#111', weight: 13, opacity: .85 }), L.polyline(g, { color: '#ffc72c', weight: 8 })]).addTo(map); map.fitBounds(hlL.getBounds().pad(.15), { maxZoom: 15 }); S.hl = null; } }
+  const p = S.fixes.at(-1); if (p) { me ??= L.circleMarker([p.lat, p.lon], { radius: 10, color: '#fff', weight: 3, fillColor: '#0a7d3b', fillOpacity: 1 }).addTo(map); me.setLatLng([p.lat, p.lon]).bringToFront(); }
+  if (follow) { frame = Math.round(frameAt(S.now.min)); $('uur').value = frame; } $('klok').textContent = hm(480 + frame * 30);
+  await needTerrain(); if (!S.terrain.dem || S.tab !== 'kaart') return;
+  const k = S.now.day + frame; pics[k] ??= S.terrain.paint(S.now.day, frame);
+  relief ? relief.setUrl(pics[k]) : relief = L.imageOverlay(pics[k], BOUNDS).addTo(map).bringToBack();
+}
+const ST = { open: 'Open', closed: 'Dicht', unknown: 'Onbekend of hij open is' };
+function ownButtons(key, cur) { return `<div class="rij"><button data-own="${cur === 'closed' ? 'open' : 'closed'}">Klopt niet: hij is ${cur === 'closed' ? 'open' : 'dicht'}</button></div>`; }
+function setOwn(b, key) { b.querySelector('[data-own]').onclick = e => { S.own.v[key] = e.target.dataset.own; store.set('own', S.own); recompute(); closeSheet(); render(); }; }
+function liftSheet(i) {
+  const l = S.net.lifts[i], s = S.st.lift[i], q = C.queue(S.net, i, ctx(), S.now.min);
+  sheet(`<h1>${esc(l.nm)}</h1><p>${ST[s]}${S.own.v[l.nm] ? ' volgens jou' : S.files[0] ? `, stand van ${at(S.files[0].fetched_at)}` : ''}.</p><p class="mut">${S.net.nodes[l.s[0]][2]} naar ${S.net.nodes[l.s.at(-1)][2]} m, ongeveer ${Math.round(l.min)} min${l.cap ? `, ${l.cap} personen per uur` : ''}.</p>${q.level ? `<p>${q.level > 1 ? 'Grote kans' : 'Kans'} op een rij: ${esc(q.why.join(', '))}.</p>` : ''}<div class="rij"><button class="hoofd" data-lift="${i}">Ik zit in deze lift</button></div>${ownButtons(l.nm, s)}`, b => setOwn(b, l.nm));
+}
+function pisteSheet(i) {
+  const t = S.net.trails[i], s = S.st.trail[i], tab = sunTable(S.now.day), key = '#' + t.no + t.nm, same = S.net.trails.map((x, j) => j).filter(j => S.net.trails[j].no === t.no && S.net.trails[j].nm === t.nm), d = same.every(j => S.done.has(S.net.trails[j].id));
+  const tot = same.reduce((a, j) => a + S.net.trails[j].len, 0), sun = f => same.reduce((a, j) => a + tab.trails[j * N + f] / 200 * S.net.trails[j].len, 0) / tot;
+  sheet(`<div class="nrs">${badge(t)}</div><h1>${esc(t.nm || 'Piste')}</h1><p>${ST[s]}${S.own.v[key] ? ' volgens jou' : ''}. ${KL[t.d]}, ${km(tot)}.</p>${tab ? `<div class="strook" role="img" aria-label="Zon per half uur">${Array.from({ length: N }, (_, f) => `<i style="background:color-mix(in srgb,var(--zon) ${Math.round(sun(f) * 100)}%,var(--schaduw))"></i>`).join('')}</div><div class="as"><span>08:00</span><span>zon en schaduw</span><span>16:30</span></div>` : ''}<div class="rij"><button data-gedaan aria-pressed="${d}">${d ? 'Gedaan' : 'Zet op gedaan'}</button></div>${ownButtons(key, s)}`, b => { setOwn(b, key); b.querySelector('[data-gedaan]').onclick = () => { same.forEach(j => S.done[d ? 'delete' : 'add'](S.net.trails[j].id)); store.set('done', [...S.done]); closeSheet(); }; });
+}
+
+// ---------- tab Meer ----------
+function renderMeer() {
+  const tot = S.net.trails.reduce((a, t) => a + t.len, 0), dn = S.net.trails.filter(t => S.done.has(t.id)).reduce((a, t) => a + t.len, 0), w = weather(1800, S.now.min), v = weather(900, S.now.min), o = S.st.lift.filter(x => x === 'open').length;
+  $('meer').innerHTML = `<h1>Meer</h1>
+    <h3>Vandaag</h3><p>${w ? `Op 1.800 m ${Math.round(w.T)}°, op 900 m ${Math.round(v.T)}°. ${Math.round(w.cloud * 100)}% bewolkt, windstoten ${Math.round(w.wind)} km/u, ongeveer ${Math.round(w.fresh)} cm verse sneeuw in 24 uur.` : 'Geen weerbericht beschikbaar.'}</p><p>${S.files[0] ? `${o} van de ${S.net.lifts.length} liften in deze app zijn open.` : ''}</p>
+    ${standLine()}<div class="rij"><button data-ververs>Ververs nu</button></div>
+    <h3>Slaapplek</h3><p class="mut">Hier wil je aan het eind van de dag terug zijn.</p><select id="basis" aria-label="Slaapplek">${Object.keys(S.net.base).map(b => `<option${b === S.base ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>
+    <h3>Welke pistes wil je?</h3><div class="rij">${Object.entries(KL).map(([k, n]) => `<button data-kl="${k}" aria-pressed="${S.allow[k] !== false}">${n[0].toUpperCase() + n.slice(1)}</button>`).join('')}</div>
+    <h3>Gedaan</h3><p>${km(dn)} van ${km(tot)} aan verschillende pistes.</p><div class="rij"><button data-wis>Wis gedane pistes</button></div>
+    <h3>Delen</h3><p class="mut">Open de link in Safari, tik op Deel en kies Zet op beginscherm. Dan werkt hij als app, ook zonder bereik.</p><div class="rij"><button data-deel>Deel deze app</button></div>
+    <h3>Hoe rekent de app?</h3>
+    <p><b>Open of dicht</b> komt van LiftRadar, dat rond 08:20, 09:40 en 13:40 de gegevens van het skigebied leest. Daartussen kan er iets veranderen, dus de borden gaan voor.</p>
+    <p><b>Rijen</b> zijn niet gemeten. De app zegt alleen waar een rij aannemelijk is en waarom. Hij noemt nooit wachttijden.</p>
+    <p><b>Zon</b> volgt uit de zonnestand en een hoogtemodel. Bomen en gebouwen tellen niet mee.</p>
+    <p><b>Sneeuw</b> is een schatting uit temperatuur, neerslag, bewolking en zon.</p>
+    <p><b>De terugweg</b> is gerekend met rustig skiën, ${C.RULES.waitSafe} minuten wachten per lift en sluiting om 16:00. De app begint er pas over als je minder dan ${C.RULES.warn} minuten speling hebt, of als er iets dicht is.</p>
+    <p><b>Lawines:</b> deze app is alleen voor geopende pistes. Kijk voor alles daarbuiten op <a href="https://lawine.salzburg.at/en" target="_blank" rel="noopener">het officiële lawinebulletin</a>.</p>
+    <h3>Bronnen</h3><p class="mut">Pistes, liften en hutten: © OpenStreetMap contributors en OpenSkiData, via SlopePlan open data (ODbL). Liftstand: LiftRadar, liftradar.eu (CC BY 4.0). Weer: Open-Meteo.com (CC BY 4.0). Hoogtes: Terrain Tiles op AWS. Kaart: Leaflet.</p>`;
+}
+
+// ---------- gps ----------
+let watch = null;
+function startGps() {
+  if (!navigator.geolocation) { S.gps = 'geweigerd'; return render(); }
+  if (watch != null) navigator.geolocation.clearWatch(watch);
+  if (S.gps !== 'aan') S.gps = 'zoekt';
+  watch = navigator.geolocation.watchPosition(onFix, e => { S.gps = e.code === 1 ? 'geweigerd' : S.gps === 'aan' ? 'aan' : 'zoekt'; if (e.code === 1) store.set('gps', false); render(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 }); render();
+}
+function onFix(p) {
+  const { latitude: lat, longitude: lon, accuracy: acc } = p.coords; S.fixes.push({ lat, lon, acc, t: p.timestamp }); S.fixes = S.fixes.filter(f => p.timestamp - f.t < 18e4).slice(-40); store.set('gps', true);
+  const r = C.locate(S.net, S.fixes), was = JSON.stringify([S.loc?.kind, S.loc?.i, S.loc?.sure, S.gps, S.near]); S.gps = r.kind === 'ver' ? 'ver' : 'aan'; S.near = r.near || [];
+  const held = S.loc?.manual && Date.now() - S.loc.manual < 6e5;
+  if ((r.kind === 'lift' || r.kind === 'piste') && !(held && !(r.sure && r.kind === 'lift')) && !(S.run && !(r.sure && r.kind === 'lift' && r.i !== S.loc?.i))) { if (S.loc?.i !== r.i || S.loc?.kind !== r.kind) { S.run = null; S.more = false; } S.loc = r; }
+  if (was !== JSON.stringify([S.loc?.kind, S.loc?.i, S.loc?.sure, S.gps, S.near])) render(); else if (S.tab === 'kaart' && me) me.setLatLng([lat, lon]);
+}
+
+// ---------- bediening ----------
+const VIEW = { nu: renderNu, lunch: renderLunch, kaart: renderMap, meer: renderMeer };
+function render() { if (!S.net || !S.st) return; S.now = clock(); VIEW[S.tab](); }
+function show(t) { S.tab = t; for (const k in VIEW) $(k).hidden = k !== t; document.querySelectorAll('nav button').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); render(); if (t !== 'kaart') window.scrollTo(0, 0); }
+const toggle = (set, k, key) => { set.has(k) ? set.delete(k) : set.add(k); store.set(key, [...set]); };
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.tab) show(d.tab);
+  else if ('gps' in d) startGps();
+  else if ('kies' in d) chooser();
+  else if (d.lift) { const i = +d.lift; pickLift(i, S.net.lifts[i].both && d.van != null && +d.van === S.net.lifts[i].s.at(-1)); }
+  else if (d.focus) { toggle(S.focus, d.focus, 'focus'); S.more = false; renderNu(); }
+  else if (d.neem) { S.run = shown[d.neem]; for (const x of S.run.path) if (x.t === 'p') S.done.add(S.net.trails[x.i].id); store.set('done', [...S.done]); renderNu(); window.scrollTo(0, 0); }
+  else if (d.kaart) { S.hl = (d.kaart === '-1' ? S.run : shown[d.kaart]).path; show('kaart'); }
+  else if ('anders' in d) { for (const x of S.run.path) if (x.t === 'p') S.done.delete(S.net.trails[x.i].id); store.set('done', [...S.done]); S.run = null; renderNu(); }
+  else if ('meer' in d) { S.more = !S.more; renderNu(); }
+  else if ('terug' in d) routeHome();
+  else if (d.lf) { toggle(S.lunch, d.lf, 'lunch'); renderLunch(); }
+  else if (d.hut) hutSheet(huts[d.hut]);
+  else if (d.kl) { S.allow[d.kl] = S.allow[d.kl] === false; if (!Object.values(S.allow).some(Boolean)) S.allow[d.kl] = true; store.set('allow', S.allow); recompute(); renderMeer(); }
+  else if ('wis' in d) { if (d.zeker) { S.done.clear(); store.set('done', []); renderMeer(); } else { d.zeker = 1; b.textContent = 'Zeker weten? Tik nog een keer'; } }
+  else if ('ververs' in d) { b.textContent = 'Bezig…'; refresh(true); }
+  else if ('deel' in d) { const u = location.origin + location.pathname; (navigator.share ? navigator.share({ title: 'Pistewijs', url: u }) : navigator.clipboard.writeText(u).then(() => b.textContent = 'Link gekopieerd')).catch(() => {}); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'basis') { S.base = e.target.value; store.set('base', S.base); recompute(); renderMeer(); } });
+let raf = 0; $('uur').addEventListener('input', e => { frame = +e.target.value; follow = false; $('klok').textContent = hm(480 + frame * 30); cancelAnimationFrame(raf); raf = requestAnimationFrame(renderMap); });
+$('nuknop').addEventListener('click', () => { follow = true; renderMap(); });
+
+async function refresh(force) {
+  await Promise.all([loadStatus(force).then(() => { recompute(); render(); }), loadWeather(force).then(render)]);
+}
+async function start() {
+  S.now = clock();
+  try { S.net = C.makeNet(await getJson('data/net.json', 30000)); } catch { $('nu').innerHTML = '<h1>Laden mislukt</h1><p>Open de app één keer met internet, daarna werkt hij ook zonder.</p>'; return; }
+  recompute(); render(); if (store.get('gps', false)) startGps();
+  refresh(); if (!sunTable(S.now.day)) needTerrain().then(() => { sunTable(S.now.day); render(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { const d = S.now.day; refresh(); if (watch != null) startGps(); render(); if (S.now.day !== d && !sunTable(S.now.day)) needTerrain().then(render); } });
+  setInterval(() => { if (!document.hidden && !$('blad').open && S.tab !== 'kaart') render(); }, 6e4);
+}
+window.__pw = S;                                                                      // voor de schermtest
+if ('serviceWorker' in navigator && !param.has('test')) navigator.serviceWorker.register('sw.js').catch(() => {});
+start();

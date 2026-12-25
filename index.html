@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pistewijs</title>
+<meta name="description" content="Waar ski je nu heen in Snow Space Salzburg? Afdalingen, zon, open liften, hutten en de weg terug.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pistewijs">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101820" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+  <section id="nu" class="tab"><p class="wacht">Pistes laden…</p></section>
+  <section id="lunch" class="tab" hidden></section>
+  <section id="kaart" class="tab" hidden>
+    <div id="map" aria-label="Pistekaart met zon en schaduw"></div>
+    <div class="tijd"><output id="klok" for="uur">10:00</output><input id="uur" type="range" min="0" max="17" value="4" aria-label="Tijdstip voor zon en schaduw"><button id="nuknop">Nu</button></div>
+  </section>
+  <section id="meer" class="tab" hidden></section>
+</main>
+<nav aria-label="Onderdelen">
+  <button data-tab="nu" aria-current="page">Nu</button><button data-tab="lunch">Lunch</button><button data-tab="kaart">Kaart</button><button data-tab="meer">Meer</button>
+</nav>
+<dialog id="blad"><div id="bladin"></div></dialog>
+<script src="vendor/leaflet.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
