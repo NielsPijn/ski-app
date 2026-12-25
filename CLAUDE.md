@@ -21,7 +21,7 @@ Statische web-app (HTML, CSS, ES-modules, geen buildstap), gemaakt voor de iPhon
 ## Regels
 - Kleuren in de data: `b` blauw, `r` rood, `z` zwart. Let op: "blue" en "black" beginnen allebei met een b, dat ging al eens mis.
 - Draai na elke wijziging `node test/core.test.mjs` en `python3 test/scherm_test.py`, en bekijk een schermafbeelding.
-- LiftRadar vraagt om hooguit één keer per uur op te halen. Het bestand `.details.json` is daar experimenteel en kan veranderen.
+- LiftRadar vraagt om hooguit één keer per uur op te halen. De bestanden `.details.json` en `history/….lifts.json` zijn daar experimenteel en kunnen veranderen. De geschiedenis haalt de app één keer per dag op.
 - Zet in de code en de data niets persoonlijks: de repository is openbaar.
 - Neem geen code over uit projecten zonder licentie.
 - De app is alleen voor geopende pistes. Geen off-piste routes en geen uitspraken over lawineveiligheid.

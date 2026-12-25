@@ -242,6 +242,23 @@ export function rank(net, list, focus = new Set()) {
   return out;
 }
 
+// ---------- liftgeschiedenis ----------
+// Op hoeveel dagen van dit seizoen stond een lift dicht toen LiftRadar keek (rond 08:20, 09:40 en 13:40)? Telt vanaf het moment dat hij
+// voor het eerst open was. now = '2026-12-27T14:05', Oostenrijkse tijd. Geeft { naam: [dagen dicht, dagen geteld] }.
+export function closedDays(files, now) {
+  const out = {}, y = +now.slice(0, 4), season = `${now.slice(5, 7) < '07' ? y - 1 : y}-11-01`;
+  for (const { lifts, changes: c } of files) for (const l of lifts) {
+    const ev = c.time.map((t, i) => [t.slice(0, 16), c.status[i], c.lift[i]]).filter(e => e[2] === l.id).sort((a, b) => a[0] < b[0] ? -1 : 1);
+    const first = ev.find(e => e[1] === 'open' && e[0] >= season)?.[0]; let shut = 0, days = 0;
+    for (let d = first?.slice(0, 10); d && d <= now.slice(0, 10); d = new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10)) {
+      const seen = ['T09:00', 'T10:15', 'T14:15'].map(h => d + h).filter(t => t >= first && t <= now).map(t => ev.findLast(e => e[0] <= t)[1]);
+      if (seen.length) days++; if (seen.includes('closed')) shut++;
+    }
+    if (days) out[l.name] = [shut, days];
+  }
+  return out;
+}
+
 // ---------- hutten ----------
 const WD = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 // Is de hut op deze dag dicht? 'hut' = zegt de hut zelf, 'osm' = volgens OpenStreetMap ("Tu-Su 09:00-17:00"), '' = niet dat ik weet.

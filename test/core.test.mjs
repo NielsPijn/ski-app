@@ -97,6 +97,11 @@ test('hutten: rustdagen, en goed eten met bediening staat bovenaan', () => {
   const day = '2026-12-27', s = (nm, x = {}) => C.hutScore(H(nm), { day, min: 10, ...x }), order = ['Lisa Alm', 'Kogelalm', 'Berggasthof Höllenstein', 'Ansitz', 'Franzl Alm', 'Gondl Stubn'].map(nm => s(nm)); log(order); assert(order.every((x, i) => !i || order[i - 1] > x));
   assert.equal(C.priceNow(H('Almstadl'), day), 18.2); assert.equal(C.priceNow(H('Griessenkarhaus'), day), null, 'menukaart uit 2024 telt niet mee'); assert(C.hutScore(H('Grafenbergalm'), { day: '2026-12-31', min: 1 }) < s('Franzl Alm', { min: 40 }), 'dichte hut onderaan');
 });
+test('geschiedenis: op hoeveel dagen stond een lift dicht', () => {
+  const h = C.closedDays([J('./liftgeschiedenis.json')], '2026-12-25T15:00'), of = nm => h[net.lifts[L(nm)].k]; log(Object.entries(h).filter(([, v]) => v[0]));
+  assert.deepEqual(['Hirschkogelbahn', 'Sonntagskogelbahn 3', 'Strassalmbahn', 'G-Link', 'Achterjet', 'Kogelalmbahn', 'Topliner'].map(of), [[2, 21], [2, 21], [1, 21], [1, 21], [0, 21], [0, 20], [2, 10]]);
+  assert.deepEqual(C.closedDays([J('./liftgeschiedenis.json')], '2026-12-25T08:30')[net.lifts[L('Strassalmbahn')].k], [0, 20], 'om 08:30 is er vandaag nog niet gekeken'); assert.equal(of('Stegbachlift'), undefined, 'nog nooit open: niets over te zeggen');
+});
 test('offline: alles staat in sw.js en de versie hoort bij de inhoud', () => {
   const at = p => new URL('../' + p, import.meta.url), html = readFileSync(at('index.html'), 'utf8'), used = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map(m => m[1]), mods = ['js/app.js', 'js/core.js', 'js/terrain.js'].flatMap(f => [...readFileSync(at(f), 'utf8').matchAll(/from '\.\/(.+?)'/g)].map(m => 'js/' + m[1]));
   for (const f of [...used, ...mods, 'data/net.json']) assert(APP.includes(f), f + ' ontbreekt in APP'); for (const f of APP) assert(f === './' || existsSync(at(f)), f); assert.equal(now, want, 'draai node tools/versie.mjs');

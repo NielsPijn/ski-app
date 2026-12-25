@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent; SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
-net = json.loads((ROOT / 'data/net.json').read_text()); status = json.loads((ROOT / 'test/liftstand.json').read_text())
+net = json.loads((ROOT / 'data/net.json').read_text()); status = json.loads((ROOT / 'test/liftstand.json').read_text()); history = json.loads((ROOT / 'test/liftgeschiedenis.json').read_text())
 class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 def serve(d):
@@ -32,6 +32,7 @@ class World:
         s.asked.append(u)
         if s.offline: return r.abort()
         if m := re.search(r'terrarium/12/(\d+)/(\d+)', u): return r.fulfill(body=tile(int(m[1]), int(m[2])), content_type='image/png', headers=H)
+        if '/history/' in u: return r.fulfill(json=history if 'snow-space' in u else {'lifts': [], 'changes': {'time': [], 'lift': [], 'status': []}}, headers=H)
         if 'liftradar.eu' in u: return r.fulfill(json=s.status, headers=H) if 'snow-space' in u else r.fulfill(status=404, headers=H)
         if 'open-meteo' in u: return r.fulfill(json=s.weather, headers=H)
         r.abort()
@@ -60,7 +61,7 @@ with sync_playwright() as p:
     w = World(); pg = page(w, '2026-12-28T10:30:00%2B01:00', 'dark'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Grafenbergbahn 2'); t = pg.locator('#nu').inner_text(); shot(pg, '9-dicht'); ok('niet terug in Alpendorf' in t and 'Strassalmbahn is dicht' in t, 'waarschuwt als de terugweg dicht is')
     ok('Hirschkogelbahn' not in t, 'dichte lift niet als doel')
     # 3. laat in de middag bij Flachau
-    w = World(); w.status = allopen; pg = page(w, '2026-12-28T14:05:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Achterjet'); t = pg.locator('#nu').inner_text(); shot(pg, '10-laat'); ok('uiterlijk om' in t, 'na 14:00 bij Flachau wel over de terugweg'); pg.click('[data-terug]'); shot(pg, '11-terug'); ok('Gondel' not in pg.locator('#blad').inner_text() and 'G-Link' in pg.locator('#blad').inner_text(), 'route terug via de G-Link')
+    w = World(); w.status = allopen; pg = page(w, '2026-12-28T14:05:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Achterjet'); t = pg.locator('#nu').inner_text(); shot(pg, '10-laat'); ok('uiterlijk om' in t, 'na 14:00 bij Flachau wel over de terugweg'); ok(re.search(r'weleens dicht: \S.* \(\d+ van de \d+ dagen\)', t), 'en welke lift op die route dit seizoen weleens dicht stond'); pg.click('[data-terug]'); shot(pg, '11-terug'); ok('Gondel' not in pg.locator('#blad').inner_text() and 'G-Link' in pg.locator('#blad').inner_text(), 'route terug via de G-Link')
     # 4. gps in de lift
     l = next(l for l in net['lifts'] if l['nm'] == 'Buchaubahn'); at = lambda f: {'latitude': l['g'][0][0] + (l['g'][-1][0] - l['g'][0][0]) * f, 'longitude': l['g'][0][1] + (l['g'][-1][1] - l['g'][0][1]) * f, 'accuracy': 12}
     w = World(); w.status = allopen; pg = page(w, '2026-12-28T11:00:00%2B01:00', geolocation=at(.3), permissions=['geolocation']); done(pg); pg.click('[data-gps]'); pg.wait_for_timeout(800); print(pg.locator('#nu h1').inner_text(), '|', pg.locator('#nu .kop').inner_text().replace('\n', ' / ')); pg.context.set_geolocation(at(.36)); pg.wait_for_timeout(1200)

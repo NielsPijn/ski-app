@@ -266,6 +266,8 @@ HUTS = {
     'Wagrainerhaus': dict(svc='tafel', eten='spareribs en pulled pork uit de smoker', prijs=18.2, kaart='2026-11', web='https://www.almstadl.at/', src=['almstadl.at', 'reisefunken.de (2024)']),
     'Koglalm': dict(naam='Kogelalm', svc='tafel', eten='de eigenaar kookt zelf, met keurmerk voor Oostenrijkse producten', partner=True, src=['kogelalm.at', 'skiamade.com']),
     'Gipfelstadl': dict(svc='beide', hoe='binnen aan tafel, op het terras zelf halen', ff=85, open='elke dag 9:00-17:30', src=[HG, 'wagrain-kleinarl.at', FF]),
+    'Franzl Alm': dict(muz='livemuziek', src=['wagrain-kleinarl.at']),
+    'Gifthütte': dict(eten='stevige huttenkost, binnen een tegelkachel', src=['wagrain-kleinarl.at']),
     'Edelweißalm': dict(eten='rundvlees, eieren en kruiden van de eigen boerderij', open='elke dag 10:00-18:00', web='https://www.edelweiss-alm.com/', src=['edelweiss-alm.com']),
     'Wilderer Alm': dict(prijs=16.5, kaart='2024', muz='après-ski', web='https://www.wildereralm-wagrain.at/', src=['wildereralm-wagrain.at']),
     'Almmonte Restaurant': dict(svc='tafel', muz='in het weekend een dj', src=['skiresort.com']),

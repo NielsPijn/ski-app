@@ -6,13 +6,13 @@ const $ = id => document.getElementById(id), { hm } = C;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('pw-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('pw-' + k, JSON.stringify(v)); } catch { /* vol of geblokkeerd */ } } };
 const param = new URLSearchParams(location.search);          // ?nu=2026-12-28T12:00:00%2B01:00 om een ander tijdstip te bekijken
-const HOUR = 36e5, FEEDS = ['snow-space-salzburg', 'shuttleberg-flachauwinkl-kleinarl'].map(x => `https://liftradar.eu/json/at/${x}.details.json`);
+const HOUR = 36e5, FEEDS = ['snow-space-salzburg', 'shuttleberg-flachauwinkl-kleinarl'].map(x => `https://liftradar.eu/json/at/${x}.details.json`), PAST = FEEDS.map(u => u.replace('/json/', '/history/').replace('.details.', '.lifts.'));
 const km = m => (m / 1000).toFixed(1).replace('.', ',') + ' km';
 
 const S = {
   net: null, st: null, files: [], stAt: null, wx: null, wxAt: null, sun: {}, terrain: new Terrain(), load: '', loc: null, near: [], fixes: [], gps: 'uit',
   focus: new Set(store.get('focus', [])), allow: store.get('allow', { b: true, r: true, z: true }), base: store.get('base', 'Alpendorf'), done: new Set(store.get('done', [])),
-  own: store.get('own', {}), svc: store.get('svc', {}), lunch: new Set(store.get('lunch', [])), run: null, tab: 'nu', more: false, hl: null, err: {},
+  own: store.get('own', {}), svc: store.get('svc', {}), lunch: new Set(store.get('lunch', [])), run: null, tab: 'nu', more: false, hl: null, err: {}, hist: {},
 };
 
 // ---------- tijd ----------
@@ -34,6 +34,12 @@ async function loadStatus() {
   const got = await Promise.allSettled(FEEDS.map(u => getJson(u)));
   const slim = (f, i) => f.status === 'fulfilled' && Array.isArray(f.value.lifts) ? { fetched_at: f.value.fetched_at, lifts: f.value.lifts.map(l => ({ name: String(l.name), status: l.status })), slopes: (f.value.slopes || []).map(s => ({ name: String(s.name), difficulty: s.difficulty, status: s.status })) } : old?.files?.[i] ?? null;
   S.err.status = got[0].status === 'rejected'; S.files = got.map(slim); if (!S.err.status) store.set('status', { t: Date.now(), files: S.files });
+}
+let pastTry = 0;
+async function loadHistory() {                                                             // één keer per dag: op hoeveel dagen stond elke lift dit seizoen dicht?
+  const old = store.get('historie', null); if (old) S.hist = old.v;
+  if (old?.dag === S.now.today || Date.now() - pastTry < HOUR) return; pastTry = Date.now();
+  try { S.hist = C.closedDays(await Promise.all(PAST.map(u => getJson(u))), `${S.now.today}T${hm(S.now.klok)}`); store.set('historie', { dag: S.now.today, v: S.hist }); } catch { /* proef van LiftRadar: lukt het niet, dan zwijgt de app erover */ }
 }
 async function loadWeather(force) {
   const old = store.get('weer', null); if (old) { S.wx = old.v; S.wxAt = old.t; }
@@ -131,7 +137,7 @@ function renderNu() {
   }
   const stuck = S.late[start] < 0, hurry = !stuck && S.late[start] - T < C.RULES.warn && needsLift(start);
   if (stuck) { const b = C.blockers(net, start, home(), c); h += `<div class="meld"><p><b>Op ski's kom je nu niet terug in ${esc(S.base)}.</b></p><p>${b.length ? esc(shut(b)) + ' volgens de laatste liftstand.' : 'Er is geen open route.'} Kijk op de borden, of reken op bus of taxi.</p></div>`; }
-  else if (hurry) h += `<div class="meld"><p><b>Ga uiterlijk om ${hm(S.late[start])} richting ${esc(S.base)}.</b></p><p>Daarna haal je de laatste liften misschien niet meer.</p><div class="rij"><button data-terug>Route terug</button></div></div>`;
+  else if (hurry) h += `<div class="meld"><p><b>Ga uiterlijk om ${hm(S.late[start])} richting ${esc(S.base)}.</b></p><p>Daarna haal je de laatste liften misschien niet meer. ${oftenShut(homePath(start)?.p || [], 1)}</p><div class="rij"><button data-terug>Route terug</button></div></div>`;
   h += `<div class="rij" role="group" aria-label="Wat telt nu het zwaarst?">${[['zon', 'Zon'], ['sneeuw', 'Sneeuw'], ['rustig', 'Rustig'], ['nieuw', 'Nieuw']].map(([k, n]) => `<button data-focus="${k}" aria-pressed="${S.focus.has(k)}">${n}</button>`).join('')}</div>`;
   shown = C.rank(net, C.descents(net, start, c), S.focus);
   const n = S.more ? shown.length : 3;
@@ -156,12 +162,20 @@ function chooser() {
   S.net.lifts.forEach((l, i) => { const [la, lo] = S.net.nodes[l.s[0]]; G[la < 47.312 && lo > 13.31 ? 4 : lo < 13.2627 ? 1 : lo < 13.3125 && la < 47.332 ? 2 : 3][1].push(i); });
   sheet(`<h1>In welke lift zit je?</h1>${G.filter(g => g[1].length).map(([n, a]) => `<h3>${n}</h3><div class="lijst">${a.map(i => `<button data-lift="${i}">${esc(S.net.lifts[i].nm)}<span class="${S.st.lift[i] === 'closed' ? 'dicht' : ''}">${{ open: 'open', closed: 'dicht', unknown: 'onbekend' }[S.st.lift[i]]}</span></button>`).join('')}</div>`).join('')}`);
 }
+function homePath(start) {
+  const P = C.paths(S.net, [start], ctx(), { cost: C.gentle(S.net) }), t = home().filter(b => P.D[b] < Infinity).sort((a, b) => P.D[a] - P.D[b])[0];
+  return t == null ? null : { p: P.to(t), min: P.T[t] };
+}
+// Welke liften op deze route stonden dit seizoen weleens dicht? Alleen wat LiftRadar zag.
+function oftenShut(p, n) {
+  const r = [...new Set(p.filter(e => e.t === 'l').map(e => e.i))].map(i => [S.net.lifts[i].nm, ...(S.hist[S.net.lifts[i].k] || [0, 1])]).filter(x => x[1]).sort((a, b) => b[1] / b[2] - a[1] / a[2]).slice(0, n);
+  return r.length ? `Dit seizoen weleens dicht: ${esc(r.map(([nm, d, t]) => `${nm} (${d} van de ${t} dagen)`).join(', '))}.` : '';
+}
 function routeHome() {
   const start = S.loc ? C.startOf(S.net, S.loc) : null; if (start == null) return;
-  const c = ctx(), P = C.paths(S.net, [start], c, { cost: C.gentle(S.net) }), t = home().filter(b => P.D[b] < Infinity).sort((a, b) => P.D[a] - P.D[b])[0];
-  if (t == null) return sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Met de huidige liftstand is er geen route op ski's.</p>`);
-  const p = P.to(t), st = C.steps(S.net, p), n = st.filter(s => s.t === 'l').length;
-  sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Ongeveer ${Math.round(P.T[t])} min, ${n} ${n === 1 ? 'lift' : 'liften'}. Wachtrijen komen daar nog bij.</p>${n ? `<p>Uiterlijk om ${hm(S.late[start])} weg, gerekend met rustig skiën en ${C.RULES.waitSafe} min per lift.</p>` : ''}${p.some(e => e.t === 'p' && S.st.trail[e.i] === 'unknown') ? '<p>Van een stuk op deze route weet ik niet of het open is. Let op de borden.</p>' : ''}${stepList(st)}<div class="rij"><button data-toon>Op de kaart</button></div>`, b => b.querySelector('[data-toon]').onclick = () => { S.hl = p; closeSheet(); show('kaart'); });
+  const r = homePath(start); if (!r) return sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Met de huidige liftstand is er geen route op ski's.</p>`);
+  const p = r.p, st = C.steps(S.net, p), n = st.filter(s => s.t === 'l').length, dicht = oftenShut(p, 3);
+  sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Ongeveer ${Math.round(r.min)} min, ${n} ${n === 1 ? 'lift' : 'liften'}. Wachtrijen komen daar nog bij.</p>${n ? `<p>Uiterlijk om ${hm(S.late[start])} weg, gerekend met rustig skiën en ${C.RULES.waitSafe} min per lift.</p>` : ''}${dicht ? `<p>${dicht}</p>` : ''}${p.some(e => e.t === 'p' && S.st.trail[e.i] === 'unknown') ? '<p>Van een stuk op deze route weet ik niet of het open is. Let op de borden.</p>' : ''}${stepList(st)}<div class="rij"><button data-toon>Op de kaart</button></div>`, b => b.querySelector('[data-toon]').onclick = () => { S.hl = p; closeSheet(); show('kaart'); });
 }
 
 // ---------- tab Lunch ----------
@@ -272,7 +286,7 @@ function renderMeer() {
     <p><b>Zon</b> volgt uit de zonnestand en een hoogtemodel. Bomen en gebouwen tellen niet mee.</p>
     <p><b>Sneeuw</b> is een schatting uit temperatuur, neerslag, bewolking en zon.</p>
     <p><b>Goed eten</b> bij een hut betekent: 85 punten of meer in de Falstaff Hüttenguide 2025, of Genusspartner van Ski amadé. Tik een hut aan voor de bronnen.</p>
-    <p><b>De terugweg</b> is gerekend met rustig skiën, ${C.RULES.waitSafe} minuten wachten per lift en sluiting om 16:00. De app begint er pas over als je minder dan ${C.RULES.warn} minuten speling hebt, of als er iets dicht is.</p>
+    <p><b>De terugweg</b> is gerekend met rustig skiën, ${C.RULES.waitSafe} minuten wachten per lift en sluiting om 16:00. De app begint er pas over als je minder dan ${C.RULES.warn} minuten speling hebt, of als er iets dicht is. Hoe vaak een lift dit seizoen dicht stond, houdt LiftRadar bij.</p>
     <p><b>Lawines:</b> deze app is alleen voor geopende pistes. Kijk voor alles daarbuiten op <a href="https://lawine.salzburg.at/en" target="_blank" rel="noopener">het officiële lawinebulletin</a>.</p>
     <h3>Bronnen</h3><p class="mut">Pistes, liften en hutten: © OpenStreetMap contributors en OpenSkiData, via SlopePlan open data (ODbL). Liftstand: LiftRadar, liftradar.eu (CC BY 4.0). Weer: Open-Meteo.com (CC BY 4.0). Hoogtes: Terrain Tiles op AWS. Kaart: Leaflet.</p>`;
 }
@@ -326,6 +340,7 @@ $('nuknop').addEventListener('click', () => { follow = true; renderMap(); });
 
 async function refresh(force) {
   await Promise.all([loadStatus().then(() => { recompute(); render(); }), loadWeather(force).then(render)]);
+  loadHistory();
 }
 async function start() {
   S.now = clock();
