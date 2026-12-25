@@ -209,6 +209,10 @@ SHOW = {'Sonntagskogelbahn I': 'Sonntagskogelbahn 1', 'Sonntagskogelbahn II': 'S
 TYPE = {'chairlift': 'stoel', 'gondola': 'gondel', 'cable-car': 'gondel', 't-bar': 'sleep', 'platter': 'sleep'}
 # Rijdt volgens OSM maar één kant op, maar is een verbindingsbaan die in beide richtingen personen vervoert
 BOTH = {'Panorama Link'}
+# Hier mag je volgens het skigebied ook mee naar beneden ("Single ride down", winter 2026/27).
+# Bron: www.snow-space.com/en/skitickets/single-rides-pedestrian-tickets, gelezen 25-12-2026. De app gebruikt dat alleen voor de weg naar huis.
+DOWN = {'Achterjet', 'Starjet 1', 'Starjet 2', 'Spacejet 1', 'Grafenbergbahn 1', 'Grafenbergbahn 2', 'Flying Mozart I', 'Flying Mozart II', 'Kogelalmbahn',
+        'Rote 8er I', 'Rote 8er II', 'Alpendorf Gondelbahn', 'Obergassalmbahn', 'Strassalmbahn', 'Gernkogelbahn'}
 # Tikfout in OSM: 32200 personen per uur
 CAP_FIX = {'Sonntagskogelbahn II': 3220}
 
@@ -362,9 +366,18 @@ for l in T['lifts']:
     g = [[round(c[1], 5), round(c[0], 5)] for c in l['geometry']['coordinates']]
     ride = RIDE.get(nm) or (math.hypot(sum(dist(p, q) for p, q in zip(g, g[1:])), vert) / 5 if nm in FAST else l['rideDurationS'] or 420) / 60
     lifts.append(dict(nm=SHOW.get(nm, nm), k=LIFT_KEYS.get(nm, nm), ty=ty, s=s, min=round(ride, 1),
-                      cap=CAP_FIX.get(nm, l['capacityPerHour']), op=OPENS.get(nm, 510), **({'vroeg': 480} if nm in EARLY else {}), both=bool(l['downhillRideAllowed'] or nm in BOTH), g=g))
+                      cap=CAP_FIX.get(nm, l['capacityPerHour']), op=OPENS.get(nm, 510), **({'vroeg': 480} if nm in EARLY else {}), both=bool(l['downhillRideAllowed'] or nm in BOTH), **({'af': 1} if nm in DOWN else {}), g=g))
 
 walks = [dict(a=idx[c['fromNodeId']], b=idx[c['toNodeId']], len=c['lengthM']) for c in T['connections'] if c['verified']]
+# Een lift omlaag heeft alleen zin als je bij het bergstation kunt komen. Eindigt daar geen piste, dan lopen we vlak vanaf een knooppunt vlakbij.
+# Dat geldt voor de Alpendorf Gondelbahn (piste 35 loopt er op 31 m langs, op dezelfde hoogte) en de Kogelalmbahn.
+for l in lifts:
+    top = l['s'][-1]
+    if l.get('af') and top not in {t['b'] for t in trails} | {w['b'] for w in walks}:
+        near = [(dist(nodes[i], nodes[top]), i) for i in {t['b'] for t in trails} if dist(nodes[i], nodes[top]) < 80 and abs(nodes[i][2] - nodes[top][2]) <= 5]
+        if near:
+            walks.append(dict(a=min(near)[1], b=top, len=round(min(near)[0]), af=1))
+            print('lopen naar bergstation:', l['nm'], walks[-1])
 
 def hut(nm, la, lo, web=None, oh=None, bar=False, muz=None):
     """Eén hut: plek, alle pistes waar je hem vanaf bereikt (dichtste eerst) en wat we ervan weten. None = te ver van een piste."""

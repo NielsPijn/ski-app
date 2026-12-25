@@ -36,6 +36,20 @@ test('liftstand van 13:41: elke lift en bijna elke piste heeft een status', () =
 test('liftstand van 13:41: vanaf elke open lift is er een weg terug naar elk dorp', () => {
   const st = C.readStatus(net, midday); for (const v of Object.keys(net.base)) { const late = C.latest(net, net.base[v], { st, allow: all }), no = net.lifts.filter((l, i) => st.lift[i] !== 'closed' && late[l.s.at(-1)] < 0).map(l => l.nm); assert.deepEqual(no, ['Rote 8er 1'], v); }   // daar is de tweede sectie dicht
 });
+test('dalafdaling dicht: dan met de lift omlaag, maar nooit als gewone afdaling', () => {
+  const st = { lift: openAll.lift, trail: net.trails.map(t => net.base.Alpendorf.includes(t.b) ? 'closed' : 'open') }, c = { st, allow: {} }, G = net.lifts[L('Gondel Alpendorf')], ski = C.latest(net, net.base.Alpendorf, c), down = C.latest(net, net.base.Alpendorf, { ...c, af: true });
+  assert.deepEqual(net.lifts.filter(l => l.af).map(l => l.nm).sort(), ['Achterjet', 'Flying Mozart 1', 'Flying Mozart 2', 'Gernkogelbahn', 'Gondel Alpendorf', 'Grafenbergbahn 1', 'Grafenbergbahn 2', 'Kogelalmbahn', 'Obergassalmbahn', 'Rote 8er 1', 'Rote 8er 2', 'Spacejet 1', 'Starjet 1', 'Starjet 2', 'Strassalmbahn'], 'zoals op snow-space.com');
+  for (const nm of ['Gondel Alpendorf', 'Achterjet', 'Flying Mozart 2']) { const s = net.lifts[L(nm)].s.at(-1); assert(ski[s] < 0 && down[s] > 14 * 60, nm); }
+  const s = G.s.at(-1), P = C.paths(net, [s], { ...c, af: true }), p = P.to(net.base.Alpendorf.map(b => [P.D[b], b]).sort((a, b) => a[0] - b[0])[0][1]); log(C.steps(net, p).map(x => x.nm + (x.af ? ' omlaag' : ''))); assert(p.some(e => e.af) && Math.abs(C.leaveBy(net, p) - (16 * 60 - 6)) < 1, 'instappen vóór sluiting, met 6 minuten speling');
+  // zoals LiftRadar het meldt: de hele piste met dat nummer dicht, tot boven toe
+  for (const dorp of ['Alpendorf', 'Wagrain', 'Flachau']) { const B = net.base[dorp], nos = new Set(net.trails.filter(t => B.includes(t.b) && !B.includes(t.a)).map(t => t.no)), x = { st: { lift: openAll.lift, trail: net.trails.map(t => nos.has(t.no) ? 'closed' : 'open') }, allow: {} }, a = C.latest(net, B, x), b = C.latest(net, B, { ...x, af: true });
+    for (const l of net.lifts) if (!['Hahnbaumlift', 'Lacknerlift'].includes(l.nm)) assert(a[l.s.at(-1)] < 0 && b[l.s.at(-1)] > 13.5 * 60, `${dorp} ${l.nm}`); }
+  for (const l of net.lifts) for (const o of C.descents(net, l.s.at(-1), ctx(openAll, 640))) for (const q of o.lifts) assert(net.lifts[q.i].s[0] === o.end || net.lifts[q.i].both || o.lifts.length > 1, 'afdaling eindigt nooit boven aan een lift om omlaag te gaan');
+});
+test('uiterste vertrektijd hoort bij de route die je ziet', () => { for (const l of net.lifts) for (const dorp of ['Alpendorf', 'Wagrain', 'Flachau']) {
+  const s = l.s.at(-1), c = { st: openAll, allow: {} }, P = C.paths(net, [s], c, { cost: C.gentle(net) }), t = net.base[dorp].filter(b => P.D[b] < Infinity).sort((a, b) => P.D[a] - P.D[b])[0], late = C.latest(net, net.base[dorp], c)[s];
+  if (t == null) { assert(late < 0, `${l.nm} ${dorp}`); continue; } const d = late - C.leaveBy(net, P.to(t)); assert(d > -1e-6 && d < 8, `${l.nm} ${dorp} ${d}`);
+} });
 test('één dichte piste blokkeert de terugweg alleen waar de pistekaart geen andere weg heeft', () => {
   const only = ['17 Abfahrt Flying Mozart', '22 Grafenberg Abfahrt 1', '24 Hachau Abfahrt', '25 Spathkogel', '5a Zeitmessstrecke'], cut = new Set();
   const lost = shut => { const st = C.readStatus(net, [file(shut)]); return Object.values(net.base).reduce((n, b) => { const late = C.latest(net, b, { st, allow: all }); return n + net.lifts.filter(l => late[l.s.at(-1)] < 0).length; }, 0); }, none = lost('');

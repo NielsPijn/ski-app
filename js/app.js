@@ -75,7 +75,9 @@ const needTerrain = () => terrainJob ??= S.terrain.load((n, t) => { S.load = `Zo
 function recompute() {
   if (S.own.day !== S.now.today) S.own = { day: S.now.today, v: {} };
   S.st = C.readStatus(S.net, S.files, S.own.v);
-  const c = { st: S.st, allow: S.allow }; S.neck = C.bottlenecks(S.net, c); S.late = C.latest(S.net, home(), c);
+  const c = { st: S.st, allow: S.allow }, down = { ...c, af: true }, by = C.latest(S.net, home(), down); S.neck = C.bottlenecks(S.net, c);
+  S.late = C.latest(S.net, home(), c).map((x, n) => x < 0 ? by[n] : x);                 // kom je er op ski's niet, dan telt een lift omlaag ook als weg naar huis
+  S.any = C.latest(S.net, home(), { st: S.st, allow: {}, af: true });                   // met alle kleuren aan
 }
 const home = () => S.net.base[S.base] || S.net.base.Alpendorf;
 function ctx() { const tab = sunTable(S.now.day); return { st: S.st, allow: S.allow, t: S.now.min, day: S.now.day, done: S.done, neck: S.neck, late: S.late, sun: (i, m) => sunAt(i, m, tab), weather: (e, m) => weather(e, m) }; }
@@ -86,7 +88,7 @@ const badge = s => s.no ? `<span class="no ${s.d}" aria-label="piste ${esc(s.no)
 const names = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' of ' + a.at(-1) : a[0] || '';
 const shut = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} en ${a.at(-1)} zijn dicht` : `${a[0]} is dicht`;
 const uniq = a => [...new Set(a)];
-const stepList = st => `<ol class="st">${st.map(s => s.t === 'p' ? `<li>${badge(s)}<span>${esc(s.nm || 'Piste')} <span class="mut">${km(s.len)}</span></span></li>` : s.t === 'l' ? `<li class="l">Lift: ${esc(s.nm)}${S.st.lift[s.i] === 'unknown' ? ' <span class="mut">(status onbekend)</span>' : ''}</li>` : `<li>Stukje lopen, ${s.len} m</li>`).join('')}</ol>`;
+const stepList = st => `<ol class="st">${st.map(s => s.t === 'p' ? `<li>${badge(s)}<span>${esc(s.nm || 'Piste')} <span class="mut">${km(s.len)}</span></span></li>` : s.t === 'l' ? `<li class="l">${s.af ? 'Met de lift omlaag' : 'Lift'}: ${esc(s.nm)}${S.st.lift[s.i] === 'unknown' ? ' <span class="mut">(status onbekend)</span>' : ''}</li>` : `<li>Stukje lopen, ${s.len} m</li>`).join('')}</ol>`;
 const title = o => { const p = o.steps.filter(s => s.t === 'p'), big = p.filter(s => s.len > .12 * o.len); return uniq((big.length ? big : p).map(s => s.nm || KL[s.d] + 'e piste')).slice(0, 3).join(', '); };
 function sheet(html, on) { $('bladin').innerHTML = html + '<div class="rij"><button data-dicht>Sluiten</button></div>'; on?.($('bladin')); if (!$('blad').open) $('blad').showModal(); $('bladin').focus({ preventScroll: true }); $('blad').scrollTop = 0; }
 const closeSheet = () => $('blad').open && $('blad').close();
@@ -111,12 +113,29 @@ function facts(o, stuck, hurry) {
   if (o.lifts[0].early) { const i = o.lifts[0].i; r.push(`<li class="let">${esc(S.net.lifts[i].nm)} gaat pas om ${hm(C.opens(S.net, i, S.now.day))} open</li>`); }
   if (o.unknown > .3) r.push('<li>Onbekend of deze pistes open zijn, let op de borden</li>');
   if (!stuck && o.slack != null) {
-    if (o.slack === -Infinity) { const b = C.blockers(S.net, o.end, home(), { st: S.st, allow: S.allow }); r.push(`<li class="let">Van daar kom je op ski's niet terug in ${esc(S.base)}${b.length ? `: ${esc(shut(b))}` : ''}</li>`); }
+    if (o.slack === -Infinity) r.push(`<li class="let">Van daar kom je ${S.any[o.end] < 0 ? "op ski's" : `met alleen ${kleuren(true)}`} niet terug in ${esc(S.base)}${S.any[o.end] < 0 ? dichtDoor(o.end) : ''}</li>`);
     else if (o.slack < 0) r.push(`<li class="let">Dan haal je de laatste lift naar ${esc(S.base)} waarschijnlijk niet</li>`);
     else if (!hurry && o.slack < C.RULES.warn && needsLift(o.end)) r.push(`<li class="let">Daarna uiterlijk om ${hm(S.now.min + o.min + o.slack)} richting ${esc(S.base)}</li>`);
   }
   return `<ul class="f">${r.join('')}</ul>`;
 }
+const kleuren = on => Object.keys(KL).filter(k => (S.allow[k] !== false) === on).map(k => KL[k]).join(' en ');
+const dichtDoor = n => { const b = C.blockers(S.net, n, home(), { st: S.st, allow: S.allow, af: true }); return b.length ? `: ${esc(shut(b))}` : ''; };
+// Geen weg terug: door dichte liften of pistes, of door de kleuren die je zelf koos.
+function noWay(start) {
+  const T = S.now.min, b = esc(S.base), bus = 'Kijk op de borden, of reken op bus of taxi.';
+  if (S.any[start] < 0) { const d = dichtDoor(start); return [`Op ski's kom je nu niet terug in ${b}.`, `${d ? d.slice(2) + ' volgens de laatste liftstand.' : 'Er is geen open route.'} ${bus}`]; }
+  const one = Object.keys(KL).find(k => S.allow[k] === false && C.latest(S.net, home(), { st: S.st, allow: { ...S.allow, [k]: true }, af: true })[start] >= 0);
+  return [`Met alleen ${kleuren(true)} kom je niet terug in ${b}.`, S.any[start] < T ? bus : `Met ${one ? KL[one] : kleuren(false)} erbij wel, uiterlijk om ${hm(S.any[start])}. Kleuren kies je bij Meer.`];
+}
+// Er is een weg terug, maar de tijd wordt krap of is al voorbij.
+function getGoing(way) {
+  const T = S.now.min, b = esc(S.base), knop = '<div class="rij"><button data-terug>Route terug</button></div>';
+  if (T <= way.late) return [`Ga uiterlijk om ${hm(way.late)} richting ${b}.`, `Daarna haal je de laatste liften misschien niet meer. ${oftenShut(way.p, 1)}`, knop];
+  if (T <= way.fast) return [`Ga nu meteen richting ${b}.`, `De laatste lift haal je alleen nog als er nergens een rij staat, en als je om ${hm(way.fast)} weg bent. Lukt dat niet, reken dan op bus of taxi.`, knop];
+  return [`Je haalt ${b} vandaag niet meer op ski's.`, `De liften sluiten om ${hm(C.RULES.close)}. Reken op bus of taxi.`, ''];
+}
+const meld = ([kop, uitleg, knop = '']) => `<div class="meld"><p><b>${kop}</b></p><p>${uitleg}</p>${knop}</div>`;
 const needsLift = n => { const P = C.paths(S.net, [n], { st: S.st, allow: S.allow }, { lifts: false }); return !home().some(b => P.D[b] < Infinity); };
 
 // ---------- tab Nu ----------
@@ -139,16 +158,16 @@ function renderNu() {
     h += `<div class="kaartje"><h2>Je afdaling</h2>${stepList(o.steps)}<h3>Welke lift pak je daarna?</h3><div class="rij vast">${o.lifts.map(l => `<button class="hoofd" data-lift="${l.i}">${esc(net.lifts[l.i].nm)}</button>`).join('')}</div><div class="rij"><button data-kies>Andere lift</button><button data-kaart="-1">Op de kaart</button><button data-anders>Toch een andere afdaling</button></div></div>`;
     el.innerHTML = h + standLine(); return;
   }
-  const stuck = S.late[start] < 0, hurry = !stuck && S.late[start] - T < C.RULES.warn && needsLift(start);
-  if (stuck) { const b = C.blockers(net, start, home(), c); h += `<div class="meld"><p><b>Op ski's kom je nu niet terug in ${esc(S.base)}.</b></p><p>${b.length ? esc(shut(b)) + ' volgens de laatste liftstand.' : 'Er is geen open route.'} Kijk op de borden, of reken op bus of taxi.</p></div>`; }
-  else if (hurry) h += `<div class="meld"><p><b>Ga uiterlijk om ${hm(S.late[start])} richting ${esc(S.base)}.</b></p><p>Daarna haal je de laatste liften misschien niet meer. ${oftenShut(homePath(start)?.p || [], 1)}</p><div class="rij"><button data-terug>Route terug</button></div></div>`;
+  const way = homePath(start), stuck = !way, hurry = !stuck && way.late - T < C.RULES.warn && needsLift(start);
+  if (stuck) h += meld(noWay(start));
+  else if (hurry) h += meld(getGoing(way));
   h += `<div class="rij" role="group" aria-label="Wat telt nu het zwaarst?">${[['zon', 'Zon'], ['sneeuw', 'Sneeuw'], ['rustig', 'Rustig'], ['nieuw', 'Nieuw']].map(([k, n]) => `<button data-focus="${k}" aria-pressed="${S.focus.has(k)}">${n}</button>`).join('')}</div>`;
   shown = C.rank(net, C.descents(net, start, c), S.focus);
   const n = S.more ? shown.length : 3;
   h += shown.slice(0, n).map((o, i) => `<article class="kaartje"><div class="nrs">${o.steps.filter(s => s.t === 'p').slice(0, 6).map(badge).join('')}</div><h2>${esc(title(o))}</h2>
     <p>${km(o.len)}, ${o.drop} m omlaag, ongeveer ${Math.max(1, Math.round(o.min))} min. Je komt uit bij <b>${esc(names(o.lifts.slice(0, 3).map(l => net.lifts[l.i].nm)))}</b>.</p>${facts(o, stuck, hurry)}
     <div class="rij vast"><button class="hoofd" data-neem="${i}">Deze neem ik</button><button data-kaart="${i}">Kaart</button></div></article>`).join('');
-  if (!shown.length) h += '<div class="kaartje"><p>Vanaf hier vind ik geen open afdaling naar een open lift. Kijk op de borden, of kies een andere lift.</p></div>';
+  if (!shown.length) h += `<div class="kaartje"><p>${kleuren(false) ? `Met alleen ${kleuren(true)} vind ik vanaf hier` : 'Vanaf hier vind ik'} geen open afdaling naar een open lift. Kijk op de borden, of kies een andere lift.</p></div>`;
   const over = net.lifts.map((l, i) => i).filter(i => S.st.lift[i] !== 'closed' && (net.lifts[i].s[0] === start || net.lifts[i].both && net.lifts[i].s.at(-1) === start) && !(L.kind === 'lift' && L.i === i));
   h += `<div class="rij">${shown.length > 3 ? `<button data-meer>${S.more ? 'Minder tonen' : `Alle ${shown.length} afdalingen`}</button>` : ''}${over.map(i => `<button data-lift="${i}" data-van="${start}">Overstappen: ${esc(net.lifts[i].nm)}</button>`).join('')}${stuck || hurry ? '' : `<button data-terug>Route naar ${esc(S.base)}</button>`}</div>`;
   el.innerHTML = h + standLine();
@@ -166,9 +185,9 @@ function chooser() {
   S.net.lifts.forEach((l, i) => { const [la, lo] = S.net.nodes[l.s[0]]; G[la < 47.312 && lo > 13.31 ? 4 : lo < 13.2627 ? 1 : lo < 13.3125 && la < 47.332 ? 2 : 3][1].push(i); });
   sheet(`<h1>In welke lift zit je?</h1>${G.filter(g => g[1].length).map(([n, a]) => `<h3>${n}</h3><div class="lijst">${a.map(i => `<button data-lift="${i}">${esc(S.net.lifts[i].nm)}<span class="${S.st.lift[i] === 'closed' ? 'dicht' : ''}">${{ open: 'open', closed: 'dicht', unknown: 'onbekend' }[S.st.lift[i]]}</span></button>`).join('')}</div>`).join('')}`);
 }
-function homePath(start) {
-  const P = C.paths(S.net, [start], ctx(), { cost: C.gentle(S.net) }), t = home().filter(b => P.D[b] < Infinity).sort((a, b) => P.D[a] - P.D[b])[0];
-  return t == null ? null : { p: P.to(t), min: P.T[t] };
+function homePath(start) {                                                                  // liever helemaal op ski's, en anders ook met een lift omlaag
+  for (const af of [false, true]) { const P = C.paths(S.net, [start], { ...ctx(), af }, { cost: C.gentle(S.net) }), t = home().filter(b => P.D[b] < Infinity).sort((a, b) => P.D[a] - P.D[b])[0]; if (t != null) { const p = P.to(t); return { p, min: P.T[t], late: C.leaveBy(S.net, p), fast: C.leaveBy(S.net, p, { v: C.RULES.ski, wait: 0 }) }; } }
+  return null;
 }
 // Welke liften op deze route stonden dit seizoen weleens dicht? Alleen wat LiftRadar zag.
 function oftenShut(p, n) {
@@ -177,9 +196,9 @@ function oftenShut(p, n) {
 }
 function routeHome() {
   const start = S.loc ? C.startOf(S.net, S.loc) : null; if (start == null) return;
-  const r = homePath(start); if (!r) return sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Met de huidige liftstand is er geen route op ski's.</p>`);
+  const r = homePath(start); if (!r) return sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>${noWay(start).join('</p><p>')}</p>`);
   const p = r.p, st = C.steps(S.net, p), n = st.filter(s => s.t === 'l').length, dicht = oftenShut(p, 3);
-  sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Ongeveer ${Math.round(r.min)} min, ${n} ${n === 1 ? 'lift' : 'liften'}. Wachtrijen komen daar nog bij.</p>${n ? `<p>Uiterlijk om ${hm(S.late[start])} weg, gerekend met rustig skiën en ${C.RULES.waitSafe} min per lift.</p>` : ''}${dicht ? `<p>${dicht}</p>` : ''}${p.some(e => e.t === 'p' && S.st.trail[e.i] === 'unknown') ? '<p>Van een stuk op deze route weet ik niet of het open is. Let op de borden.</p>' : ''}${stepList(st)}<div class="rij"><button data-toon>Op de kaart</button></div>`, b => b.querySelector('[data-toon]').onclick = () => { S.hl = p; closeSheet(); show('kaart'); });
+  sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Ongeveer ${Math.round(r.min)} min, ${n} ${n === 1 ? 'lift' : 'liften'}. Wachtrijen komen daar nog bij.</p>${p.some(e => e.af) ? "<p>Op ski's kun je er nu niet komen, daarom ga je een stuk met de lift omlaag.</p>" : ''}${n ? `<p>${S.now.min <= r.late ? `Uiterlijk om ${hm(r.late)} weg, gerekend` : `Je had om ${hm(r.late)} weg gemoeten, gerekend`} met rustig skiën en ${C.RULES.waitSafe} min per lift.</p>` : ''}${dicht ? `<p>${dicht}</p>` : ''}${p.some(e => e.t === 'p' && S.st.trail[e.i] === 'unknown') ? '<p>Van een stuk op deze route weet ik niet of het open is. Let op de borden.</p>' : ''}${stepList(st)}<div class="rij"><button data-toon>Op de kaart</button></div>`, b => b.querySelector('[data-toon]').onclick = () => { S.hl = p; closeSheet(); show('kaart'); });
 }
 
 // ---------- tab Lunch ----------

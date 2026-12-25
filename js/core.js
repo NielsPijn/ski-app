@@ -23,10 +23,10 @@ export function makeNet(raw) {
     const n = l.s.length;
     for (let j = 0; j + 1 < n; j++) {
       add(l.s[j], l.s[j + 1], { t: 'l', i, f: 1 / (n - 1) });
-      if (l.both) add(l.s[j + 1], l.s[j], { t: 'l', i, f: 1 / (n - 1), back: true });
+      if (l.both || l.af) add(l.s[j + 1], l.s[j], { t: 'l', i, f: 1 / (n - 1), back: true, af: !l.both });     // af: alleen als noodweg naar huis, zie usable
     }
   });
-  raw.walks.forEach((w, i) => { add(w.a, w.b, { t: 'w', i }); add(w.b, w.a, { t: 'w', i }); });
+  raw.walks.forEach((w, i) => { add(w.a, w.b, { t: 'w', i, af: !!w.af }); if (!w.af) add(w.b, w.a, { t: 'w', i }); });
   return { ...raw, out, inn };
 }
 
@@ -61,7 +61,7 @@ export const opens = (net, i, day = '') => net.lifts[i].vroeg && day >= net.vroe
 
 // ---------- tijd per stuk ----------
 const pmin = (net, i, v) => net.trails[i].len / v / 60;
-const usable = (net, e, c) => e.t === 'p' ? c.st.trail[e.i] !== 'closed' && c.allow[net.trails[e.i].d] !== false : e.t === 'l' ? c.st.lift[e.i] !== 'closed' && !(c.ban && c.ban.has(e.i)) : true;
+const usable = (net, e, c) => e.af && !c.af ? false : e.t === 'p' ? c.st.trail[e.i] !== 'closed' && c.allow[net.trails[e.i].d] !== false : e.t === 'l' ? c.st.lift[e.i] !== 'closed' && !(c.ban && c.ban.has(e.i)) : true;
 const emin = (net, e, v, wait) => e.t === 'p' ? pmin(net, e.i, v) : e.t === 'l' ? net.lifts[e.i].min * e.f + wait : net.walks[e.i].len / 0.8 / 60;
 
 function heapPush(h, x) { let i = h.push(x) - 1; while (i) { const p = (i - 1) >> 1; if (h[p][0] <= x[0]) break; h[i] = h[p]; i = p; } h[i] = x; }
@@ -100,6 +100,10 @@ export function latest(net, base, c, { v = RULES.skiSlow, wait = RULES.waitSafe 
   }
   return L;
 }
+
+// Hoe laat moet je op z'n laatst weg voor precies deze route? Zelfde regels als latest.
+export const leaveBy = (net, path, { v = RULES.skiSlow, wait = RULES.waitSafe } = {}) =>
+  path.reduceRight((L, e) => e.t === 'l' ? Math.min(RULES.close, L - net.lifts[e.i].min * e.f) - wait : L - emin(net, e, v, wait), RULES.pisteClose);
 
 // ---------- knelpunten ----------
 // Lift is een knelpunt als er zonder die lift geen skiverbinding tussen twee dorpen meer is.
@@ -160,7 +164,7 @@ export const steps = (net, path) => {
   for (const e of path) {
     const last = r.at(-1);
     if (e.t === 'p') { const t = net.trails[e.i]; if (sameRun(last, t)) { last.len += t.len; last.ids.push(e.i); } else r.push({ t: 'p', no: t.no, nm: t.nm, d: t.d, len: t.len, ids: [e.i] }); }
-    else if (e.t === 'l') { if (last?.t !== 'l' || last.i !== e.i) r.push({ t: 'l', i: e.i, nm: net.lifts[e.i].nm }); }
+    else if (e.t === 'l') { if (last?.t !== 'l' || last.i !== e.i) r.push({ t: 'l', i: e.i, nm: net.lifts[e.i].nm, ...(e.af ? { af: true } : {}) }); }
     else r.push({ t: 'w', len: net.walks[e.i].len });
   }
   // korte verbindingsstukjes horen bij het vorige of volgende stuk
@@ -171,7 +175,7 @@ export const steps = (net, path) => {
 export function descents(net, start, c) {
   const board = net.nodes.map(() => []);
   net.lifts.forEach((l, i) => { if (c.st.lift[i] !== 'closed') { board[l.s[0]].push(i); if (l.both) board[l.s.at(-1)].push(i); } });
-  const T = i => net.trails[i], S = (i, t) => c.sun?.(i, t);
+  const T = i => net.trails[i], S = (i, t) => c.sun?.(i, t), best = (a, b) => a.early - b.early || a.level - b.level || (net.lifts[a.i].ty === 'sleep') - (net.lifts[b.i].ty === 'sleep');
   const costs = [
     null,
     (e, m, t) => m * (e.t === 'p' ? 1 + 2.5 * (1 - (S(e.i, c.t + t) ?? 1)) : 1),
@@ -188,7 +192,7 @@ export function descents(net, start, c) {
       if (!found.has(key)) found.set(key, { path, end: n });
     });
   }
-  const list = [];
+  const list = [], tiny = [];
   for (const o of found.values()) {
     let len = 0, min = 0, sun = 0, inc = 0, sunny = true, fresh = 0, unk = 0, ele = 0;
     for (const e of o.path) {
@@ -203,20 +207,21 @@ export function descents(net, start, c) {
       min += m;
     }
     const drop = net.nodes[start][2] - net.nodes[o.end][2];
-    if (len < 250 || drop < 40) continue;
-    const q = board[o.end].map(i => ({ i, ...queue(net, i, c, c.t + min) })).map(q => ({ ...q, early: c.t + min < opens(net, q.i, c.day) })).sort((a, b) => a.early - b.early || a.level - b.level || (net.lifts[a.i].ty === 'sleep') - (net.lifts[b.i].ty === 'sleep'));
+    if (!len) continue;
+    const q = board[o.end].map(i => ({ i, ...queue(net, i, c, c.t + min) })).map(q => ({ ...q, early: c.t + min < opens(net, q.i, c.day) })).sort(best);
     const w = c.weather?.(ele / len, c.t + min / 2) ?? null, s = sunny ? sun / len : null;
-    list.push({ ...o, len, min, drop, sun: s, real: s == null ? null : s * (1 - .85 * (w?.cloud ?? 0)), w, snow: snow(w, s, c.t), fresh: fresh / len, unknown: unk / len, lifts: q,
+    (len < 250 || drop < 40 ? tiny : list).push({ ...o, len, min, drop, sun: s, real: s == null ? null : s * (1 - .85 * (w?.cloud ?? 0)), w, snow: snow(w, s, c.t), fresh: fresh / len, unknown: unk / len, lifts: q,
       slack: c.late ? (c.late[o.end] < 0 ? -Infinity : c.late[o.end] - (c.t + min)) : null, steps: steps(net, o.path) });
   }
+  if (!list.length) list.push(...tiny);                                                       // een kort stukje naar een andere lift noemen we alleen als er niets anders is
   // bijna dezelfde afdalingen samenvoegen. Eindigt de tweeling bij een andere lift, dan noemen we beide liften.
   list.sort((a, b) => b.len - a.len);
   const keep = [];
   for (const o of list) {
     const k = keep.find(k => overlap(net, k, o) > .8 && Math.abs(k.len - o.len) < 500);
     if (!k) { keep.push(o); continue; }
-    if (k.end !== o.end) { for (const l of o.lifts) if (!k.lifts.some(x => x.i === l.i)) k.lifts.push(l); k.lifts.sort((a, b) => a.level - b.level); }
-    else if ((o.sun ?? 0) + o.fresh - .03 * o.steps.length > (k.sun ?? 0) + k.fresh - .03 * k.steps.length) { const lifts = [...o.lifts, ...k.lifts.filter(l => !o.lifts.some(x => x.i === l.i))]; keep[keep.indexOf(k)] = { ...o, lifts }; }
+    if (k.end !== o.end) { for (const l of o.lifts) if (!k.lifts.some(x => x.i === l.i)) k.lifts.push(l); k.lifts.sort(best); }
+    else if ((o.sun ?? 0) + o.fresh - .03 * o.steps.length > (k.sun ?? 0) + k.fresh - .03 * k.steps.length) { const lifts = [...o.lifts, ...k.lifts.filter(l => !o.lifts.some(x => x.i === l.i))].sort(best); keep[keep.indexOf(k)] = { ...o, lifts }; }
   }
   return keep;
 }
