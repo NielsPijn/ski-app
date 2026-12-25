@@ -176,8 +176,8 @@ const liftBtn = i => `<button data-lift="${i}">${esc(S.net.lifts[i].nm)}${S.st.l
 const gpsNote = () => S.gps === 'geweigerd' ? '<p class="mut">Je iPhone geeft de locatie niet door. Zet die aan bij Instellingen, Privacy, Locatievoorzieningen. Of tik je lift aan.</p>' : S.gps === 'ver' ? '<p class="mut">Je bent niet in het skigebied. Kies een lift om te proberen.</p>' : '';
 function standLine() {
   const a = at(S.files[0]?.fetched_at), w = S.wxAt ? at(new Date(S.wxAt).toISOString()) : null;
-  const old = a && S.now.live && !S.files[0].fetched_at.startsWith(S.now.today);
-  return `<div class="stand"><p>${old ? '<b>De liftstand is niet van vandaag.</b> ' : ''}${a ? `Liftstand van ${a}${S.err.status ? ', vernieuwen lukte niet' : ''}.` : S.err.status ? 'Liftstand niet geladen: ik weet niet wat open is.' : 'Liftstand laden…'} ${w ? `Weer van ${w}.` : S.err.weer ? 'Weer niet geladen.' : ''}</p><p id="laad">${S.load || (S.err.zon ? 'Zonkaart niet geladen, probeer het met wifi.' : '')}</p></div>`;
+  const old = a && S.now.live && !S.files[0].fetched_at.startsWith(S.now.today), lucht = weather(1350, S.now.min);
+  return `<div class="stand"><p>${old ? '<b>De liftstand is niet van vandaag.</b> ' : ''}${a ? `Liftstand van ${a}${S.err.status ? ', vernieuwen lukte niet' : ''}.` : S.err.status ? 'Liftstand niet geladen: ik weet niet wat open is.' : 'Liftstand laden…'} ${lucht ? `Weer van ${w}: ${Math.round(lucht.cloud * 100)}% bewolkt.` : S.wx || S.err.weer ? 'Geen weerbericht, dus de zon is zonder wolken gerekend.' : ''}</p><p id="laad">${S.load || (S.err.zon ? 'Zonkaart niet geladen, probeer het met wifi.' : '')}</p></div>`;
 }
 function pickLift(i, back) { S.loc = { kind: 'lift', i, manual: Date.now(), sure: true, back }; S.run = null; S.more = false; closeSheet(); show('nu'); window.scrollTo(0, 0); }
 function chooser() {

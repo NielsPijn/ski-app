@@ -50,7 +50,7 @@ with sync_playwright() as p:
     # 1. alles open, 11:00
     w = World(); w.status = allopen; pg = page(w, '2026-12-28T11:00:00%2B01:00'); done(pg); shot(pg, '1-start')
     pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); pg.wait_for_selector('.kaartje'); shot(pg, '2-nu')
-    ok(pg.locator('#nu .kaartje').count() == 3, 'drie voorstellen'); t = pg.locator('#nu').inner_text(); print(t[:900]); ok('Alpendorf.' not in t or 'uiterlijk' not in t.lower(), 'om 11:00 geen verhaal over de terugweg')
+    ok(pg.locator('#nu .kaartje').count() == 3, 'drie voorstellen'); t = pg.locator('#nu').inner_text(); print(t[:900]); ok('Alpendorf.' not in t or 'uiterlijk' not in t.lower(), 'om 11:00 geen verhaal over de terugweg'); ok('20% bewolkt' in t, 'onderaan staat hoeveel bewolking er is')
     ok(pg.evaluate('document.documentElement.scrollWidth') <= 390, 'niets steekt buiten beeld')
     pg.click('[data-focus=zon]'); ok(pg.locator('[data-focus=zon]').get_attribute('aria-pressed') == 'true', 'zon voorop')
     pg.locator('[data-neem]').first.click(); shot(pg, '3-afdaling'); pg.reload(); pg.wait_for_selector('#nu h2'); ok('Je afdaling' in pg.locator('#nu').inner_text(), 'onthoudt je afdaling na herstart'); ok('Welke lift pak je daarna' in pg.locator('#nu').inner_text(), 'afdaling gekozen'); pg.locator('#nu .hoofd').first.click(); ok(pg.locator('#nu .kaartje').count() >= 1, 'volgende lift geeft nieuwe voorstellen')
@@ -91,7 +91,7 @@ with sync_playwright() as p:
             if not n: pg.mouse.click(k['x'] + x, k['y'] + y); n += pg.locator('#blad[open]').count()
     ok(n == 1, 'tik op de kaart opent een piste of lift, ook met gps aan')
     # 5. zonder bronnen
-    w = World(); w.offline = True; pg = page(w, '2026-12-28T11:00:00%2B01:00'); pg.wait_for_timeout(1500); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); t = pg.locator('#nu').inner_text(); shot(pg, '12-offline'); ok('ik weet niet wat open is' in t and pg.locator('.kaartje').count() >= 1, 'zonder bronnen eerlijk en bruikbaar'); ok(not pg.errors, f'geen fouten {pg.errors}')
+    w = World(); w.offline = True; pg = page(w, '2026-12-28T11:00:00%2B01:00'); pg.wait_for_timeout(1500); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); t = pg.locator('#nu').inner_text(); shot(pg, '12-offline'); ok('ik weet niet wat open is' in t and 'zonder wolken gerekend' in t and pg.locator('.kaartje').count() >= 1, 'zonder bronnen eerlijk en bruikbaar'); ok(not pg.errors, f'geen fouten {pg.errors}')
     # 6. 's avonds
     w = World(); pg = page(w, '2026-12-27T21:00:00%2B01:00'); done(pg); shot(pg, '13-avond'); ok('vooruitblik voor maandag' in pg.locator('#nu').inner_text(), 'vooruitblik in de avond')
     # 7. echt zonder bereik: na één keer laden moet de hele app uit het geheugen komen, ook de zon voor een andere dag
