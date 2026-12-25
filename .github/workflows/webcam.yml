@@ -1,7 +1,8 @@
+# Draait van november tot en met april. GitHub zet geplande taken uit na 60 dagen zonder activiteit: staat hij uit bij het begin van een nieuw seizoen, zet hem dan aan met Actions, Webcam, Enable workflow.
 # Leest overdag de webcam uit (tools/webcam.py) en zet alleen de uitkomst in de branch metingen. Uitzetten: Actions, Webcam, Disable workflow.
 name: Webcam
 on:
-  schedule: [{ cron: '7,27,47 6-15 * * *' }]
+  schedule: [{ cron: '7,27,47 6-15 * 1-4,11,12 *' }]
   workflow_dispatch:
 permissions: { contents: write }
 concurrency: { group: webcam }
