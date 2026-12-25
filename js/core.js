@@ -250,7 +250,8 @@ export function rank(net, list, focus = new Set()) {
 // ---------- liftgeschiedenis ----------
 // Op hoeveel dagen van dit seizoen stond een lift dicht toen LiftRadar keek (rond 08:20, 09:40 en 13:40)? Telt vanaf het moment dat hij
 // voor het eerst open was. now = '2026-12-27T14:05', Oostenrijkse tijd. Geeft { naam: [dagen dicht, dagen geteld] }.
-export function closedDays(files, now) {
+export function closedDays(files, now, read) {
+  if (read) now = [now, new Date(Date.parse(read.slice(0, 16) + 'Z') + 27e5).toISOString().slice(0, 16)].sort()[0];   // niet verder tellen dan de laatste keer dat LiftRadar keek. We kijken ruim een half uur na zo'n moment, vandaar 45 minuten speling
   const out = {}, y = +now.slice(0, 4), season = `${now.slice(5, 7) < '07' ? y - 1 : y}-11-01`;
   for (const { lifts, changes: c } of files) for (const l of lifts) {
     const ev = c.time.map((t, i) => [t.slice(0, 16), c.status[i], c.lift[i]]).filter(e => e[2] === l.id).sort((a, b) => a[0] < b[0] ? -1 : 1);

@@ -26,7 +26,20 @@ function clock() {
   return { today, day: d.toISOString().slice(0, 10), min: 600, klok: min, live: false };       // buiten skitijd: vooruitblik op 10:00
 }
 const dag = () => new Date(S.now.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long' });
-const at = iso => iso ? new Date(iso.replace(/\.\d+/, '')).toLocaleString('nl-NL', { timeZone: 'Europe/Vienna', weekday: 'short', hour: '2-digit', minute: '2-digit' }) : null;
+function at(iso) {                                                                          // 'vandaag 13:41', 'gisteren 13:41', 'vrijdag 13:41'
+  if (!iso) return null;
+  const d = new Date(iso.replace(/\.\d+/, '')), z = { timeZone: 'Europe/Vienna' }, n = Math.round((Date.parse(S.now.today) - Date.parse(d.toLocaleDateString('en-CA', z))) / 864e5);
+  return `${n === 0 ? 'vandaag' : n === 1 ? 'gisteren' : d.toLocaleDateString('nl-NL', { ...z, ...(n > 1 && n < 7 ? { weekday: 'long' } : { day: 'numeric', month: 'long' }) })} ${d.toLocaleTimeString('nl-NL', { ...z, hour: '2-digit', minute: '2-digit' })}`;
+}
+// 'Open' zeggen we alleen als de liften nu draaien en de stand van vandaag is. Anders zeggen we hoe het toen was.
+const bron = nm => S.files.find(f => f && nm && [...f.lifts, ...f.slopes].some(x => x.name === nm)) || S.files.find(Boolean);   // Snow Space of Shuttleberg
+const draait = () => S.now.klok >= 480 && S.now.klok < C.RULES.close, vers = nm => draait() && !!bron(nm)?.fetched_at.startsWith(S.now.today), toen = nm => at(bron(nm)?.fetched_at);
+const nuDicht = () => draait() ? 'Van vandaag is er nog geen liftstand.' : 'De liften zijn nu dicht.';
+function standZin(s, own, nm) {
+  if (own) return `${s === 'closed' ? 'Dicht' : 'Open'} volgens jou.`;
+  if (s === 'unknown') return 'Ik weet niet of hij open is.';
+  return vers(nm) ? `${s === 'closed' ? 'Dicht' : 'Open'}, stand van ${toen(nm)}.` : `${nuDicht()} ${up(toen(nm))} was hij ${s === 'closed' ? 'dicht' : 'open'}.`;
+}
 
 // ---------- gegevens ----------
 async function getJson(u, ms = 15000) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) throw Error(r.status); return await r.json(); } finally { clearTimeout(t); } }
@@ -41,7 +54,7 @@ let pastTry = 0;
 async function loadHistory() {                                                             // één keer per dag: op hoeveel dagen stond elke lift dit seizoen dicht?
   const old = store.get('historie', null); if (old) S.hist = old.v;
   if (old?.dag === S.now.today || Date.now() - pastTry < HOUR) return; pastTry = Date.now();
-  try { S.hist = C.closedDays(await Promise.all(PAST.map(u => getJson(u))), `${S.now.today}T${hm(S.now.klok)}`); store.set('historie', { dag: S.now.today, v: S.hist }); } catch { /* proef van LiftRadar: lukt het niet, dan zwijgt de app erover */ }
+  try { S.hist = C.closedDays(await Promise.all(PAST.map(u => getJson(u))), `${S.now.today}T${hm(S.now.klok)}`, S.files[0]?.fetched_at); store.set('historie', { dag: S.now.today, v: S.hist }); } catch { /* proef van LiftRadar: lukt het niet, dan zwijgt de app erover */ }
 }
 async function loadWeather(force) {
   const old = store.get('weer', null); if (old) { S.wx = old.v; S.wxAt = old.t; }
@@ -125,7 +138,7 @@ const dichtDoor = n => { const b = C.blockers(S.net, n, home(), { st: S.st, allo
 // Geen weg terug: door dichte liften of pistes, of door de kleuren die je zelf koos.
 function noWay(start) {
   const T = S.now.min, b = esc(S.base), bus = 'Kijk op de borden, of reken op bus of taxi.';
-  if (S.any[start] < 0) { const d = dichtDoor(start); return [`Op ski's kom je nu niet terug in ${b}.`, `${d ? d.slice(2) + ' volgens de laatste liftstand.' : 'Er is geen open route.'} ${bus}`]; }
+  if (S.any[start] < 0) { const d = dichtDoor(start); return [`Op ski's kom je ${S.now.live ? 'nu ' : ''}niet terug in ${b}.`, `${d ? `${d.slice(2)} volgens de stand van ${toen()}.` : 'Er is geen open route.'} ${bus}`]; }
   const one = Object.keys(KL).find(k => S.allow[k] === false && C.latest(S.net, home(), { st: S.st, allow: { ...S.allow, [k]: true }, af: true })[start] >= 0);
   return [`Met alleen ${kleuren(true)} kom je niet terug in ${b}.`, S.any[start] < T ? bus : `Met ${one ? KL[one] : kleuren(false)} erbij wel, uiterlijk om ${hm(S.any[start])}. Kleuren kies je bij Meer.`];
 }
@@ -142,15 +155,15 @@ const needsLift = n => { const P = C.paths(S.net, [n], { st: S.st, allow: S.allo
 // ---------- tab Nu ----------
 let shown = [];
 function renderNu() {
-  const el = $('nu'), net = S.net, extra = S.now.live ? '' : `<div class="meld"><p>De liften draaien van 08:30 tot 16:00. Je ziet een vooruitblik voor ${dag()} 10:00.</p></div>`;
+  const el = $('nu'), net = S.net, extra = S.now.live ? '' : `<div class="meld"><p><b>De liften zijn nu dicht.</b> Ze draaien van 08:30 tot 16:00. Dit is een vooruitblik voor ${dag()} 10:00${toen() ? `, met de liftstand van ${toen()}` : ''}.</p></div>`;
   if (!S.loc) {
     const first = net.lifts.map((l, i) => i).filter(i => home().includes(net.lifts[i].s[0]) && net.lifts[i].ty !== 'sleep');
-    el.innerHTML = `<h1>In welke lift zit je?</h1>${extra}<div class="rij vast"><button class="hoofd" data-gps>${S.gps === 'zoekt' ? 'Locatie zoeken…' : 'Gebruik mijn locatie'}</button></div>${gpsNote()}
+    el.innerHTML = `<h1>${VRAAG()}</h1>${extra}<div class="rij vast"><button class="hoofd" data-gps>${S.gps === 'zoekt' ? 'Locatie zoeken…' : 'Gebruik mijn locatie'}</button></div>${gpsNote()}
       <div class="rij">${(S.near.length ? S.near : first).map(liftBtn).join('')}<button data-kies>Andere lift</button></div>${standLine()}`;
     return;
   }
   const L = S.loc, start = C.startOf(net, L), c = ctx(), T = S.now.min;
-  const where = L.kind === 'lift' ? ['Je zit in', net.lifts[L.i].nm] : L.kind === 'piste' ? ['Je bent op piste', `${net.trails[L.i].no} ${net.trails[L.i].nm}`] : ['Je bent bij', L.nm];
+  const where = L.kind === 'lift' ? [S.now.live ? 'Je zit in' : 'Vanaf', net.lifts[L.i].nm] : L.kind === 'piste' ? ['Je bent op piste', `${net.trails[L.i].no} ${net.trails[L.i].nm}`] : ['Je bent bij', L.nm];
   const sure = L.manual ? '' : L.sure ? '<p class="mut">Herkend met gps</p>' : '<p class="mut">Weet ik niet zeker. Klopt het niet? Tik je lift aan:</p>';
   let h = `<div class="kop"><div><p class="mut" style="margin:0">${where[0]}</p><h1>${esc(where[1])}</h1>${sure}</div><button data-kies>Wijzig</button></div>${extra}`;
   if (!L.manual && !L.sure) h += `<div class="rij">${S.near.filter(i => !(L.kind === 'lift' && i === L.i)).slice(0, 3).map(liftBtn).join('')}</div>`;
@@ -173,7 +186,8 @@ function renderNu() {
   h += `<div class="rij">${shown.length > 3 ? `<button data-meer>${S.more ? 'Minder tonen' : `Alle ${shown.length} afdalingen`}</button>` : ''}${over.map(i => `<button data-lift="${i}" data-van="${start}">Overstappen: ${esc(net.lifts[i].nm)}</button>`).join('')}${stuck || hurry ? '' : `<button data-terug>Route naar ${esc(S.base)}</button>`}</div>`;
   el.innerHTML = h + standLine();
 }
-const liftBtn = i => `<button data-lift="${i}">${esc(S.net.lifts[i].nm)}${S.st.lift[i] === 'closed' ? ' (dicht)' : ''}</button>`;
+const VRAAG = () => S.now.live ? 'In welke lift zit je?' : 'Vanaf welke lift?', merk = i => ({ closed: vers(S.net.lifts[i].k) ? 'dicht' : 'was dicht', unknown: 'onbekend' })[S.st.lift[i]] || '';   // alleen wat afwijkt krijgt een woord
+const liftBtn = i => `<button data-lift="${i}">${esc(S.net.lifts[i].nm)}${S.st.lift[i] === 'closed' ? ` (${merk(i)})` : ''}</button>`;
 const gpsNote = () => S.gps === 'geweigerd' ? '<p class="mut">Je iPhone geeft de locatie niet door. Zet die aan bij Instellingen, Privacy, Locatievoorzieningen. Of tik je lift aan.</p>' : S.gps === 'ver' ? '<p class="mut">Je bent niet in het skigebied. Kies een lift om te proberen.</p>' : '';
 function standLine() {
   const a = at(S.files[0]?.fetched_at), w = S.wxAt ? at(new Date(S.wxAt).toISOString()) : null;
@@ -184,7 +198,7 @@ function pickLift(i, back) { S.loc = { kind: 'lift', i, manual: Date.now(), sure
 function chooser() {
   const G = [['In de buurt', S.near], ['Alpendorf', []], ['Wagrain, Grafenberg', []], ['Flachau, Grießenkar', []], ['Flachauwinkl, Kleinarl', []]];
   S.net.lifts.forEach((l, i) => { const [la, lo] = S.net.nodes[l.s[0]]; G[la < 47.312 && lo > 13.31 ? 4 : lo < 13.2627 ? 1 : lo < 13.3125 && la < 47.332 ? 2 : 3][1].push(i); });
-  sheet(`<h1>In welke lift zit je?</h1>${G.filter(g => g[1].length).map(([n, a]) => `<h3>${n}</h3><div class="lijst">${a.map(i => `<button data-lift="${i}">${esc(S.net.lifts[i].nm)}<span class="${S.st.lift[i] === 'closed' ? 'dicht' : ''}">${{ open: 'open', closed: 'dicht', unknown: 'onbekend' }[S.st.lift[i]]}</span></button>`).join('')}</div>`).join('')}`);
+  sheet(`<h1>${VRAAG()}</h1>${toen() && !vers() ? `<p class="mut">${nuDicht()} Wat achter een lift staat, is van ${toen()}.</p>` : ''}${G.filter(g => g[1].length).map(([n, a]) => `<h3>${n}</h3><div class="lijst">${a.map(i => `<button data-lift="${i}">${esc(S.net.lifts[i].nm)}<span class="${S.st.lift[i] === 'closed' ? 'dicht' : ''}">${merk(i)}</span></button>`).join('')}</div>`).join('')}`);
 }
 function homePath(start) {                                                                  // liever helemaal op ski's, en anders ook met een lift omlaag
   for (const af of [false, true]) { const P = C.paths(S.net, [start], { ...ctx(), af }, { cost: C.gentle(S.net) }), t = home().filter(b => P.D[b] < Infinity).sort((a, b) => P.D[a] - P.D[b])[0]; if (t != null) { const p = P.to(t); return { p, min: P.T[t], late: C.leaveBy(S.net, p), fast: C.leaveBy(S.net, p, { v: C.RULES.ski, wait: 0 }) }; } }
@@ -281,17 +295,16 @@ async function renderMap() {
   const k = S.now.day + frame; pics[k] ??= S.terrain.paint(S.now.day, frame);
   relief ? relief.setUrl(pics[k]) : relief = L.imageOverlay(pics[k], BOUNDS).addTo(map).bringToBack();
 }
-const ST = { open: 'Open', closed: 'Dicht', unknown: 'Onbekend of hij open is' };
-function ownButtons(key, cur) { return `<div class="rij"><button data-own="${cur === 'closed' ? 'open' : 'closed'}">Klopt niet: hij is ${cur === 'closed' ? 'open' : 'dicht'}</button></div>`; }
-function setOwn(b, key) { b.querySelector('[data-own]').onclick = e => { S.own.v[key] = e.target.dataset.own; store.set('own', S.own); recompute(); closeSheet(); render(); }; }
+function ownButtons(key, cur) { return !draait() ? '' : `<div class="rij"><button data-own="${cur === 'closed' ? 'open' : 'closed'}">Klopt niet: hij is ${cur === 'closed' ? 'open' : 'dicht'}</button></div>`; }
+function setOwn(b, key) { const k = b.querySelector('[data-own]'); if (k) k.onclick = e => { S.own.v[key] = e.target.dataset.own; store.set('own', S.own); recompute(); closeSheet(); render(); }; }
 function liftSheet(i) {
   const l = S.net.lifts[i], s = S.st.lift[i], q = C.queue(S.net, i, ctx(), S.now.min), w = waited(i);
-  sheet(`<h1>${esc(l.nm)}</h1><p>${ST[s]}${S.own.v[l.nm] ? ' volgens jou' : S.files[0] ? `, stand van ${at(S.files[0].fetched_at)}` : ''}.</p><p class="mut">${S.net.nodes[l.s[0]][2]} naar ${S.net.nodes[l.s.at(-1)][2]} m, ongeveer ${Math.round(l.min)} min${l.cap ? `, ${l.cap} personen per uur` : ''}.</p>${q.level ? `<p>${q.level > 1 ? 'Grote kans' : 'Kans'} op een rij: ${esc(q.why.join(', '))}.</p>` : ''}${w ? `<p>Gemeten wachttijd: ${w.n > 1 ? 'meestal rond ' : ''}${minuten(w.mid)}${w.n > 1 ? `, van ${Math.round(w.lo)} tot ${Math.round(w.hi)}` : ''} (${metingen(w.n)}).</p>` : ''}<div class="rij"><button class="hoofd" data-lift="${i}">Ik zit in deze lift</button></div>${ownButtons(l.nm, s)}`, b => setOwn(b, l.nm));
+  sheet(`<h1>${esc(l.nm)}</h1><p>${standZin(s, S.own.v[l.nm], l.k)}</p><p class="mut">${S.net.nodes[l.s[0]][2]} naar ${S.net.nodes[l.s.at(-1)][2]} m, ongeveer ${Math.round(l.min)} min${l.cap ? `, ${l.cap} personen per uur` : ''}.</p>${q.level ? `<p>${q.level > 1 ? 'Grote kans' : 'Kans'} op een rij: ${esc(q.why.join(', '))}.</p>` : ''}${w ? `<p>Gemeten wachttijd: ${w.n > 1 ? 'meestal rond ' : ''}${minuten(w.mid)}${w.n > 1 ? `, van ${Math.round(w.lo)} tot ${Math.round(w.hi)}` : ''} (${metingen(w.n)}).</p>` : ''}<div class="rij"><button class="hoofd" data-lift="${i}">${S.now.live ? 'Ik zit in deze lift' : 'Kijk vanaf deze lift'}</button></div>${ownButtons(l.nm, s)}`, b => setOwn(b, l.nm));
 }
 function pisteSheet(i) {
   const t = S.net.trails[i], s = S.st.trail[i], tab = sunTable(S.now.day), key = C.runKey(t), same = S.net.trails.map((x, j) => j).filter(j => C.runKey(S.net.trails[j]) === key), d = same.every(j => S.done.has(S.net.trails[j].id));
   const tot = same.reduce((a, j) => a + S.net.trails[j].len, 0), sun = f => same.reduce((a, j) => a + tab.trails[j * N + f] / 200 * S.net.trails[j].len, 0) / tot;
-  sheet(`<div class="nrs">${badge(t)}</div><h1>${esc(t.nm || 'Piste')}</h1><p>${ST[s]}${S.own.v[key] === s ? ' volgens jou' : ''}. ${up(SOORT[t.d])}, ${km(tot)}.</p>${tab ? `<div class="strook" role="img" aria-label="Zon per half uur">${Array.from({ length: N }, (_, f) => `<i style="background:color-mix(in srgb,var(--zon) ${Math.round(sun(f) * 100)}%,var(--schaduw))"></i>`).join('')}</div><div class="as"><span>08:00</span><span>zon en schaduw</span><span>16:30</span></div>` : ''}<div class="rij"><button data-gedaan aria-pressed="${d}">${d ? 'Gedaan' : 'Zet op gedaan'}</button></div>${ownButtons(key, s)}`, b => { setOwn(b, key); b.querySelector('[data-gedaan]').onclick = () => { same.forEach(j => S.done[d ? 'delete' : 'add'](S.net.trails[j].id)); store.set('done', [...S.done]); closeSheet(); }; });
+  sheet(`<div class="nrs">${badge(t)}</div><h1>${esc(t.nm || 'Piste')}</h1><p>${up(SOORT[t.d])}, ${km(tot)}. ${standZin(s, S.own.v[key] === s, t.k[0]?.split('#')[0])}</p>${tab ? `<div class="strook" role="img" aria-label="Zon per half uur">${Array.from({ length: N }, (_, f) => `<i style="background:color-mix(in srgb,var(--zon) ${Math.round(sun(f) * 100)}%,var(--schaduw))"></i>`).join('')}</div><div class="as"><span>08:00</span><span>zon en schaduw</span><span>16:30</span></div>` : ''}<div class="rij"><button data-gedaan aria-pressed="${d}">${d ? 'Gedaan' : 'Zet op gedaan'}</button></div>${ownButtons(key, s)}`, b => { setOwn(b, key); b.querySelector('[data-gedaan]').onclick = () => { same.forEach(j => S.done[d ? 'delete' : 'add'](S.net.trails[j].id)); store.set('done', [...S.done]); closeSheet(); }; });
 }
 
 // ---------- wachttijden uit een GPX-bestand ----------
@@ -314,7 +327,7 @@ function waitSheet(msg = '') {
 function renderMeer() {
   const tot = S.net.trails.reduce((a, t) => a + t.len, 0), dn = S.net.trails.filter(t => S.done.has(t.id)).reduce((a, t) => a + t.len, 0), w = weather(1800, S.now.min), v = weather(900, S.now.min), o = S.st.lift.filter(x => x === 'open').length;
   $('meer').innerHTML = `<h1>Meer</h1>
-    <h3>${S.now.live ? 'Vandaag' : `Vooruitblik voor ${dag()} 10:00`}</h3><p>${w ? `Op 1.800 m ${Math.round(w.T)}°, op 900 m ${Math.round(v.T)}°. ${Math.round(w.cloud * 100)}% bewolkt, windstoten ${Math.round(w.wind)} km/u, ongeveer ${Math.round(w.fresh)} cm verse sneeuw in 24 uur.` : 'Geen weerbericht beschikbaar.'}</p><p>${S.files[0] ? `${o} van de ${S.net.lifts.length} liften in deze app zijn open.` : ''}</p>
+    <h3>${S.now.live ? 'Vandaag' : `Vooruitblik voor ${dag()} 10:00`}</h3><p>${w ? `Op 1.800 m ${Math.round(w.T)}°, op 900 m ${Math.round(v.T)}°. ${Math.round(w.cloud * 100)}% bewolkt, windstoten ${Math.round(w.wind)} km/u, ongeveer ${Math.round(w.fresh)} cm verse sneeuw in 24 uur.` : 'Geen weerbericht beschikbaar.'}</p><p>${!S.files[0] ? '' : vers() ? `${o} van de ${S.net.lifts.length} liften zijn open.` : `${nuDicht()} ${up(toen())} waren er ${o} van de ${S.net.lifts.length} open.`}</p>
     ${standLine()}<div class="rij"><button data-ververs>Ververs nu</button></div>
     <h3>Slaapplek</h3><p class="mut">Hier wil je aan het eind van de dag terug zijn.</p><select id="basis" aria-label="Slaapplek">${Object.keys(S.net.base).map(b => `<option${b === S.base ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>
     <h3>Welke pistes wil je?</h3><div class="rij">${Object.entries(KL).map(([k, n]) => `<button data-kl="${k}" aria-pressed="${S.allow[k] !== false}">${n[0].toUpperCase() + n.slice(1)}</button>`).join('')}</div>

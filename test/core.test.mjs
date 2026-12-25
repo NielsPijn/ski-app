@@ -114,7 +114,9 @@ test('hutten: rustdagen, en goed eten met bediening staat bovenaan', () => {
 test('geschiedenis: op hoeveel dagen stond een lift dicht', () => {
   const h = C.closedDays([J('./liftgeschiedenis.json')], '2026-12-25T15:00'), of = nm => h[net.lifts[L(nm)].k]; log(Object.entries(h).filter(([, v]) => v[0]));
   assert.deepEqual(['Hirschkogelbahn', 'Sonntagskogelbahn 3', 'Strassalmbahn', 'G-Link', 'Achterjet', 'Kogelalmbahn', 'Topliner'].map(of), [[2, 21], [2, 21], [1, 21], [1, 21], [0, 21], [0, 20], [2, 10]]);
-  assert.deepEqual(C.closedDays([J('./liftgeschiedenis.json')], '2026-12-25T08:30')[net.lifts[L('Strassalmbahn')].k], [0, 20], 'om 08:30 is er vandaag nog niet gekeken'); assert.equal(of('Stegbachlift'), undefined, 'nog nooit open: niets over te zeggen');
+  assert.deepEqual(C.closedDays([J('./liftgeschiedenis.json')], '2026-12-25T08:30')[net.lifts[L('Strassalmbahn')].k], [0, 20], 'om 08:30 is er vandaag nog niet gekeken');
+  assert.deepEqual(C.closedDays([J('./liftgeschiedenis.json')], '2026-12-29T11:00', '2026-12-25T13:41:54.283094+01:00'), h, 'dagen waarop LiftRadar niet keek tellen niet mee');
+  assert.equal(of('Stegbachlift'), undefined, 'nog nooit open: niets over te zeggen');
 });
 test('GPX: gemeten wachttijden kloppen met de echte, bij elk soort spoor', () => {
   const edge = (d, j) => [-3, -2, -1, 1, 2, 3].some(k => d[j + k] && d[j + k].doing !== d[j].doing), from = ['Gondel Alpendorf', 'Buchaubahn', 'Rote 8er 1', 'Achterjet', 'Champion Shuttle'];
