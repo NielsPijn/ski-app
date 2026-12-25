@@ -84,13 +84,13 @@ const home = () => S.net.base[S.base] || S.net.base.Alpendorf;
 function ctx() { const tab = sunTable(S.now.day); return { st: S.st, allow: S.allow, t: S.now.min, day: S.now.day, done: S.done, neck: S.neck, late: S.late, sun: (i, m) => sunAt(i, m, tab), weather: (e, m) => weather(e, m) }; }
 
 // ---------- bouwstenen ----------
-const KL = { b: 'blauw', r: 'rood', z: 'zwart' };
-const badge = s => s.no ? `<span class="no ${s.d}" aria-label="piste ${esc(s.no)}, ${KL[s.d]}">${esc(s.no)}</span>` : `<span class="no ${s.d}" aria-label="${KL[s.d]}e piste">&nbsp;</span>`;
+const KL = { b: 'blauw', r: 'rood', z: 'zwart' }, SOORT = { b: 'blauwe piste', r: 'rode piste', z: 'zwarte piste' };
+const badge = s => s.no ? `<span class="no ${s.d}" aria-label="piste ${esc(s.no)}, ${KL[s.d]}">${esc(s.no)}</span>` : `<span class="no ${s.d}" aria-label="${SOORT[s.d]}">&nbsp;</span>`;
 const names = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' of ' + a.at(-1) : a[0] || '';
 const shut = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} en ${a.at(-1)} zijn dicht` : `${a[0]} is dicht`;
 const uniq = a => [...new Set(a)];
 const stepList = st => `<ol class="st">${st.map(s => s.t === 'p' ? `<li>${badge(s)}<span>${esc(s.nm || 'Piste')} <span class="mut">${km(s.len)}</span></span></li>` : s.t === 'l' ? `<li class="l">${s.af ? 'Met de lift omlaag' : 'Lift'}: ${esc(s.nm)}${S.st.lift[s.i] === 'unknown' ? ' <span class="mut">(status onbekend)</span>' : ''}</li>` : `<li>Stukje lopen, ${s.len} m</li>`).join('')}</ol>`;
-const title = o => { const p = o.steps.filter(s => s.t === 'p'), big = p.filter(s => s.len > .12 * o.len); return uniq((big.length ? big : p).map(s => s.nm || KL[s.d] + 'e piste')).slice(0, 3).join(', '); };
+const title = o => { const p = o.steps.filter(s => s.t === 'p'), big = p.filter(s => s.len > .12 * o.len); return uniq((big.length ? big : p).map(s => s.nm || SOORT[s.d])).slice(0, 3).join(', '); };
 function sheet(html, on) { $('bladin').innerHTML = html + '<div class="rij"><button data-dicht>Sluiten</button></div>'; on?.($('bladin')); if (!$('blad').open) $('blad').showModal(); $('bladin').focus({ preventScroll: true }); $('blad').scrollTop = 0; }
 const closeSheet = () => $('blad').open && $('blad').close();
 $('blad').addEventListener('click', e => { if (e.target === $('blad') || e.target.closest('[data-dicht]')) closeSheet(); });
@@ -291,7 +291,7 @@ function liftSheet(i) {
 function pisteSheet(i) {
   const t = S.net.trails[i], s = S.st.trail[i], tab = sunTable(S.now.day), key = C.runKey(t), same = S.net.trails.map((x, j) => j).filter(j => C.runKey(S.net.trails[j]) === key), d = same.every(j => S.done.has(S.net.trails[j].id));
   const tot = same.reduce((a, j) => a + S.net.trails[j].len, 0), sun = f => same.reduce((a, j) => a + tab.trails[j * N + f] / 200 * S.net.trails[j].len, 0) / tot;
-  sheet(`<div class="nrs">${badge(t)}</div><h1>${esc(t.nm || 'Piste')}</h1><p>${ST[s]}${S.own.v[key] === s ? ' volgens jou' : ''}. ${KL[t.d]}, ${km(tot)}.</p>${tab ? `<div class="strook" role="img" aria-label="Zon per half uur">${Array.from({ length: N }, (_, f) => `<i style="background:color-mix(in srgb,var(--zon) ${Math.round(sun(f) * 100)}%,var(--schaduw))"></i>`).join('')}</div><div class="as"><span>08:00</span><span>zon en schaduw</span><span>16:30</span></div>` : ''}<div class="rij"><button data-gedaan aria-pressed="${d}">${d ? 'Gedaan' : 'Zet op gedaan'}</button></div>${ownButtons(key, s)}`, b => { setOwn(b, key); b.querySelector('[data-gedaan]').onclick = () => { same.forEach(j => S.done[d ? 'delete' : 'add'](S.net.trails[j].id)); store.set('done', [...S.done]); closeSheet(); }; });
+  sheet(`<div class="nrs">${badge(t)}</div><h1>${esc(t.nm || 'Piste')}</h1><p>${ST[s]}${S.own.v[key] === s ? ' volgens jou' : ''}. ${up(SOORT[t.d])}, ${km(tot)}.</p>${tab ? `<div class="strook" role="img" aria-label="Zon per half uur">${Array.from({ length: N }, (_, f) => `<i style="background:color-mix(in srgb,var(--zon) ${Math.round(sun(f) * 100)}%,var(--schaduw))"></i>`).join('')}</div><div class="as"><span>08:00</span><span>zon en schaduw</span><span>16:30</span></div>` : ''}<div class="rij"><button data-gedaan aria-pressed="${d}">${d ? 'Gedaan' : 'Zet op gedaan'}</button></div>${ownButtons(key, s)}`, b => { setOwn(b, key); b.querySelector('[data-gedaan]').onclick = () => { same.forEach(j => S.done[d ? 'delete' : 'add'](S.net.trails[j].id)); store.set('done', [...S.done]); closeSheet(); }; });
 }
 
 // ---------- wachttijden uit een GPX-bestand ----------
