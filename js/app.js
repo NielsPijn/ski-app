@@ -266,7 +266,7 @@ function startGps() {
   watch = navigator.geolocation.watchPosition(onFix, e => { S.gps = e.code === 1 ? 'geweigerd' : S.gps === 'aan' ? 'aan' : 'zoekt'; if (e.code === 1) store.set('gps', false); render(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 }); render();
 }
 function onFix(p) {
-  const { latitude: lat, longitude: lon, accuracy: acc } = p.coords, t = Date.now(); S.fixes.push({ lat, lon, acc, t }); S.fixes = S.fixes.filter(f => t - f.t < 18e4).slice(-40);   // eigen klok: de tijd bij een gps-punt verschilt per browser store.set('gps', true);
+  const { latitude: lat, longitude: lon, accuracy: acc } = p.coords, t = Date.now(); S.fixes.push({ lat, lon, acc, t }); S.fixes = S.fixes.filter(f => t - f.t < 18e4).slice(-40); store.set('gps', true);   // eigen klok: de tijd bij een gps-punt verschilt per browser
   const r = C.locate(S.net, S.fixes), was = JSON.stringify([S.loc?.kind, S.loc?.i, S.loc?.sure, S.gps, S.near]); S.gps = r.kind === 'ver' ? 'ver' : 'aan'; S.near = r.near || [];
   const held = S.loc?.manual && Date.now() - S.loc.manual < 6e5;
   if ((r.kind === 'lift' || r.kind === 'piste') && !(held && !(r.sure && r.kind === 'lift')) && !(S.run && !(r.sure && r.kind === 'lift' && r.i !== S.loc?.i))) { if (S.loc?.i !== r.i || S.loc?.kind !== r.kind) { S.run = null; S.more = false; } S.loc = r; }
