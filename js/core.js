@@ -193,7 +193,7 @@ export function descents(net, start, c) {
     }
     const drop = net.nodes[start][2] - net.nodes[o.end][2];
     if (len < 250 || drop < 40) continue;
-    const q = board[o.end].map(i => ({ i, ...queue(net, i, c, c.t + min) })).sort((a, b) => a.level - b.level || (net.lifts[a.i].ty === 'sleep') - (net.lifts[b.i].ty === 'sleep'));
+    const q = board[o.end].map(i => ({ i, ...queue(net, i, c, c.t + min) })).map(q => ({ ...q, early: c.t + min < net.lifts[q.i].op })).sort((a, b) => a.early - b.early || a.level - b.level || (net.lifts[a.i].ty === 'sleep') - (net.lifts[b.i].ty === 'sleep'));
     const w = c.weather?.(ele / len, c.t + min / 2) ?? null, s = sunny ? sun / len : null;
     list.push({ ...o, len, min, drop, sun: s, real: s == null ? null : s * (1 - .85 * (w?.cloud ?? 0)), w, snow: snow(w, s, c.t), fresh: fresh / len, unknown: unk / len, lifts: q,
       slack: c.late ? (c.late[o.end] < 0 ? -Infinity : c.late[o.end] - (c.t + min)) : null, steps: steps(net, o.path) });
@@ -220,7 +220,7 @@ export function rank(net, list, focus = new Set()) {
     const v = { zon: o.real, sneeuw: o.snow ? o.snow.q / 10 : null, rustig: 1 - o.lifts[0].level / 2, nieuw: o.fresh };
     let s = 0, tot = 0;
     for (const k in W) if (v[k] != null) { const g = W[k] * (focus.has(k) ? 5 : 1); s += g * v[k]; tot += g; }
-    o.score = s / tot + .12 * Math.min(1, o.len / 3000) - .1 * o.unknown - .02 * Math.max(0, o.steps.length - 3) - (o.slack != null && o.slack < 0 ? 1 : 0);
+    o.score = s / tot + .12 * Math.min(1, o.len / 3000) - .1 * o.unknown - .02 * Math.max(0, o.steps.length - 3) - (o.lifts[0].early ? .35 : 0) - (o.slack != null && o.slack < 0 ? 1 : 0);
   }
   // telkens de beste kiezen die niet te veel op de vorige keuzes lijkt
   const rest = [...list], out = [];

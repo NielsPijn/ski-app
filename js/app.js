@@ -97,6 +97,7 @@ function facts(o, banner) {
   if (o.snow) r.push(`<li class="sneeuw">Sneeuw waarschijnlijk ${o.snow.label}</li>`);
   if (S.done.size) r.push(`<li class="nieuw">${o.fresh > .7 ? 'Nieuw voor jou' : o.fresh < .25 ? 'Al gedaan' : 'Deels nieuw'}</li>`);
   r.push(queueLine(o));
+  if (o.lifts[0].early) { const l = S.net.lifts[o.lifts[0].i]; r.push(`<li class="let">${esc(l.nm)} gaat pas om ${hm(l.op)} open</li>`); }
   if (o.unknown > .3) r.push('<li>Onbekend of deze pistes open zijn, let op de borden</li>');
   if (!banner && o.slack != null) {
     if (o.slack === -Infinity) { const b = C.blockers(S.net, o.end, home(), { st: S.st, allow: S.allow }); r.push(`<li class="let">Van daar kom je op ski's niet terug in ${esc(S.base)}${b.length ? `: ${esc(names(b))} is dicht` : ''}</li>`); }
@@ -273,7 +274,8 @@ function onFix(p) {
 
 // ---------- bediening ----------
 const VIEW = { nu: renderNu, lunch: renderLunch, kaart: renderMap, meer: renderMeer };
-function render() { if (!S.net || !S.st) return; S.now = clock(); VIEW[S.tab](); }
+function render() { if (!S.net || !S.st) return; S.now = clock(); VIEW[S.tab](); keep(); }
+const keep = () => store.set('sessie', { t: Date.now(), loc: S.loc, run: S.run });
 function show(t) { S.tab = t; for (const k in VIEW) $(k).hidden = k !== t; document.querySelectorAll('nav button').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); render(); if (t !== 'kaart') window.scrollTo(0, 0); }
 const toggle = (set, k, key) => { set.has(k) ? set.delete(k) : set.add(k); store.set(key, [...set]); };
 document.addEventListener('click', e => {
@@ -294,6 +296,7 @@ document.addEventListener('click', e => {
   else if ('wis' in d) { if (d.zeker) { S.done.clear(); store.set('done', []); renderMeer(); } else { d.zeker = 1; b.textContent = 'Zeker weten? Tik nog een keer'; } }
   else if ('ververs' in d) { b.textContent = 'Bezig…'; refresh(true); }
   else if ('deel' in d) { const u = location.origin + location.pathname; (navigator.share ? navigator.share({ title: 'Pistewijs', url: u }) : navigator.clipboard.writeText(u).then(() => b.textContent = 'Link gekopieerd')).catch(() => {}); }
+  keep();
 });
 document.addEventListener('change', e => { if (e.target.id === 'basis') { S.base = e.target.value; store.set('base', S.base); recompute(); renderMeer(); } });
 let raf = 0; $('uur').addEventListener('input', e => { frame = +e.target.value; follow = false; $('klok').textContent = hm(480 + frame * 30); cancelAnimationFrame(raf); raf = requestAnimationFrame(renderMap); });
@@ -305,6 +308,8 @@ async function refresh(force) {
 async function start() {
   S.now = clock();
   try { S.net = C.makeNet(await getJson('data/net.json', 30000)); } catch { $('nu').innerHTML = '<h1>Laden mislukt</h1><p>Open de app één keer met internet, daarna werkt hij ook zonder.</p>'; return; }
+  // iOS sluit apps op de achtergrond af: pak je plek en afdaling van daarnet weer op
+  const last = store.get('sessie', null); if (last && Date.now() - last.t < 5 * HOUR / 4 && (last.loc?.kind === 'lift' ? S.net.lifts[last.loc.i] : S.net.trails[last.loc?.i])) { S.loc = last.loc; S.run = last.run; }
   recompute(); render(); if (store.get('gps', false)) startGps();
   refresh(); if (!sunTable(S.now.day)) needTerrain().then(() => { sunTable(S.now.day); render(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { const d = S.now.day; refresh(); if (watch != null) startGps(); render(); if (S.now.day !== d && !sunTable(S.now.day)) needTerrain().then(render); } });

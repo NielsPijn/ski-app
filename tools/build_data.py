@@ -98,6 +98,10 @@ BOTH = {'Panorama Link'}
 # Tikfout in OSM: 32200 personen per uur
 CAP_FIX = {'Sonntagskogelbahn II': 3220}
 
+# Openingstijd in minuten na middernacht, waar die bekend is (skiamade.com en snow-space.com, winter 2026/27)
+OPENS = {'Alpendorf Gondelbahn': 480, 'Achterjet': 480, 'Grafenbergbahn 1': 480, 'Grafenbergbahn 2': 480, 'Gernkogelbahn': 510, 'Obergassalmbahn': 510,
+         'Buchaubahn': 540, 'Hirschkogelbahn': 540, 'Strassalmbahn': 540, 'Sonntagskogelbahn III': 540, 'Stegbachlift': 540, 'Hahnbaumlift': 540}
+
 # ---------- hutten: bediening en sfeer, alleen als een bron het zegt ----------
 SK = 'skiresort.info'
 RF = 'reisefunken.de (2020, bijgewerkt 2024)'
@@ -155,7 +159,7 @@ for l in T['lifts']:
     if ty == 'sleep' and vert < 150:
         continue                                   # oefenliftjes
     lifts.append(dict(nm=SHOW.get(nm, nm), k=LIFT_KEYS.get(nm, nm), ty=ty, s=s, min=round((l['rideDurationS'] or 420) / 60, 1),
-                      cap=CAP_FIX.get(nm, l['capacityPerHour']), both=bool(l['downhillRideAllowed'] or nm in BOTH),
+                      cap=CAP_FIX.get(nm, l['capacityPerHour']), op=OPENS.get(nm, 510), both=bool(l['downhillRideAllowed'] or nm in BOTH),
                       g=[[round(c[1], 5), round(c[0], 5)] for c in l['geometry']['coordinates']]))
 
 walks = [dict(a=idx[c['fromNodeId']], b=idx[c['toNodeId']], len=c['lengthM']) for c in T['connections'] if c['verified']]

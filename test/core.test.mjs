@@ -41,6 +41,7 @@ test('kleuren: zwart blijft zwart', () => {
   for (const nm of ['Hexenschuss', 'Stegbach', 'Habergeiss-Ritt', 'Giftabfahrt', 'Steilhang Mulde', 'Champion Piste']) assert(net.trails.filter(t => t.nm === nm).every(t => t.d === 'z') && net.trails.some(t => t.nm === nm), nm + ' moet zwart zijn');
 });
 test('kleurkeuze: zonder zwart geen zwart', () => { const c = ctx(openAll, 640, { allow: { b: true, r: true, z: false } }); for (const l of net.lifts) for (const o of C.descents(net, l.s.at(-1), c)) assert(o.path.every(e => e.t !== 'p' || net.trails[e.i].d !== 'z')); });
+test('vroeg op de dag: lift die nog dicht is komt niet bovenaan', () => { const c = ctx(openAll, 500), o = C.rank(net, C.descents(net, net.lifts[L('Gondel Alpendorf')].s.at(-1), c)); assert(!o[0].lifts[0].early); assert(o.some(x => x.lifts[0].early)); });
 test('gps herkent de lift waarin je omhoog gaat', () => {
   let ok = 0, tot = 0; for (const [i, l] of net.lifts.entries()) { const g = l.g, a = g[0], b = g.at(-1), at = f => ({ lat: a[0] + (b[0] - a[0]) * f + 1e-4, lon: a[1] + (b[1] - a[1]) * f, acc: 15 });
     const r = C.locate(net, [{ ...at(.4), t: 0 }, { ...at(.5), t: 45e3 }]); tot++; if (r.kind === 'lift' && r.i === i && !r.back) ok++; else log('gemist', l.nm, r.kind, r.i != null && r.kind === 'lift' ? net.lifts[r.i].nm : ''); }
