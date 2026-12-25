@@ -16,10 +16,14 @@ Statische web-app (HTML, CSS, ES-modules, geen buildstap), gemaakt voor de iPhon
 - `js/gpx.js`: meet wachttijden per lift uit een GPX-bestand van een skidag. Zuivere functies, aannames in `WAIT`.
 - `js/app.js`: scherm, gegevens ophalen, opslag in localStorage (sleutels beginnen met `pw-`).
 - `tools/build_data.py`: maakt `data/net.json`. Hier staat ook de vertaling van oude OSM-nummers naar de officiële pistenummers en LiftRadar-namen, en wat we van hutten weten (met bron).
+- `app.css` en `index.html`: vorm. De iconen staan als `<symbol id="i-…">` in `index.html`, zelf getekend; in de code zet `ic('naam')` ze neer.
 - `sw.js`: offline. De app komt altijd uit het geheugen van de telefoon, in één versie tegelijk. Nieuw bestand toegevoegd? Zet het in `APP`.
 - `tools/versie.mjs`: zet in `sw.js` de versie die bij de inhoud hoort. Draai dit na elke wijziging aan de app, anders blijven telefoons op de oude versie. De test controleert het.
 
 ## Regels
+- Zeg alleen dat een lift open is als de liften draaien en de stand van vandaag is (`vers()`). Anders: hoe het toen was, en wanneer.
+- Kleur betekent altijd iets: blauw, rood en zwart zijn pistes, geel is zon, oranje is let op, rode tekst is dicht. Knoppen zijn zwart (de belangrijkste) of grijs. Knoppen zijn minstens 48 px hoog, voor handschoenen.
+- Op een iPhone loopt de pagina soms door achter de statusbalk en begint hij soms eronder: werk met `--boven` en `--onder`, niet met vaste maten. De schermtest kijkt op 320, 375 en 440 px of alles past en of namen op de kaart niet over elkaar vallen.
 - Kleuren in de data: `b` blauw, `r` rood, `z` zwart. Let op: "blue" en "black" beginnen allebei met een b, dat ging al eens mis.
 - Draai na elke wijziging `node test/core.test.mjs` en `python3 test/scherm_test.py`, en bekijk een schermafbeelding.
 - LiftRadar vraagt om hooguit één keer per uur op te halen. De bestanden `.details.json` en `history/….lifts.json` zijn daar experimenteel en kunnen veranderen. De geschiedenis haalt de app één keer per dag op.
