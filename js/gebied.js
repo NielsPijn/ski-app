@@ -51,6 +51,8 @@ export function zonTot(net, G, t0, c) {
   if (!S.length) return null; const eerst = S.findIndex(x => x[1]); if (eerst < 0) return { nooit: true };
   const weg = S.findIndex((x, i) => i > eerst && !x[1]); return { van: Math.ceil(S[eerst][0] / 30) * 30, tot: weg < 0 ? null : S[weg][0], nu: !eerst };
 }
+// Voor de staafjes: welk deel van de pistes heeft zon, per half uur van 9:00 tot 16:00, wolken meegerekend als die bekend zijn
+export const zonUren = (net, G, c) => Array.from({ length: 14 }, (_, k) => 540 + k * 30).map(t => { const x = toestand(net, G, t, c); return [t, x?.zon ?? null, x?.wolk == null]; });
 // Het gemiddelde over het uur na aankomst, met een cijfer van 0 tot 1 over wat bekend is
 export function beoordeel(net, G, t0, c, focus = new Set()) {
   const S = [0, 30, 60].map(d => t0 + d).filter((t, i) => !i || t <= 960).map(t => toestand(net, G, t, c)).filter(Boolean); if (!S.length) return null;

@@ -251,6 +251,13 @@ function kort(o) {                                                              
   const z = zonZin(o); if (z[0] !== 'wolk' || o.mist) return z; const w = o.stoot >= B.WEEG.hard && o.luw != null ? o.luw >= .55 ? 'grotendeels uit de wind' : o.luw <= .3 ? 'vol in de wind' : 'deels uit de wind' : '';
   const r = [o.neer >= B.WEEG.sneeuwt ? o.natT > 1 ? 'nat' : o.bos >= .5 ? 'sneeuwval, veel bos' : 'sneeuwval' : 'bewolkt', w, o.voelt != null && o.voelt <= -10 ? `voelt als ${graad(o.voelt)}` : ''].filter(Boolean); return [r[0].startsWith('sneeuw') ? 'sneeuw' : 'wolk', up(r.join(', '))];
 }
+const hemel = o => !o || o.geo == null && o.wolk == null ? 'onbekend' : o.mist ? 'mist' : o.neer >= B.WEEG.sneeuwt ? 'sneeuw' : o.wolk == null ? 'onbekend' : o.wolk > .8 ? 'wolk' : o.geo < .15 ? 'schaduw' : o.wolk > .4 ? 'half' : 'zon';   // de kleur bovenaan volgt wat we weten
+const held = (k, html) => `<header class="held ${k}">${html}<svg class="berg" aria-hidden="true"><use href="#i-berg"/></svg></header>`;
+function staven(G, c, van, klein) {                                                            // zon per half uur. Gestreept: de wolken zijn niet bekend
+  const U = B.zonUren(S.net, G, c); if (U.some(u => u[1] == null)) return '';
+  return `<div class="zb${klein ? ' klein' : ''}${U.some(u => u[2]) ? ' gok' : ''}" role="img" aria-label="Zon per half uur, van 9 tot 16 uur">${U.map(([t, z]) => `<i${t + 30 <= van ? ' class="oud"' : ''} style="--h:${Math.round(z * 100)}%"></i>`).join('')}</div>${klein ? '' : '<div class="uur" aria-hidden="true"><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span></div>'}`;
+}
+const herkomst = o => camera() ? '' : `<p class="bron">${o.wolk == null ? 'Gestreept: zon bij een heldere lucht' : S.now.live ? 'Volgens het weerbericht' : ''}</p>`;
 const onbekend = o => [o.wolk == null && 'wolken', o.stoot == null || o.wind == null || o.luw == null ? 'waar het waait' : '', o.mist == null && 'mist'].filter(Boolean);
 function weerRegels() {                                                                       // sneeuw, wind en kou voor de rest van de dag, op 1.800 m
   const r = [], U = []; for (let t = S.now.live ? S.now.min : 540; t <= 960; t += 60) { const w = voorspeld(1800, t, S.now.day); if (w) U.push(w); } if (!U.length) return r;
@@ -261,14 +268,14 @@ function weerRegels() {                                                         
 }
 const AF = { dicht: 'dicht', weg: 'niet te bereiken', laat: 'te laat vandaag', terug: 'geen weg terug' };
 const afZin = a => a.length ? `<p class="mut af">Valt af: ${a.map(x => `${KANT(x.G.g)} (${AF[x.waarom]})`).join(', ')}.</p>` : '';
-const rijtje = (o, n) => `<button data-gebied="${n}"><span class="wat"><b>${up(KANT(o.G.g))}</b><span>${kort(o)[1]}</span></span><span>${o.hier ? 'ook hier' : `${Math.round(o.r.min)} min`}</span></button>`;
-function waarBlok(start) {
-  GG ??= B.maakGebieden(S.net); const { goed, af, blijf } = B.waarheen(S.net, GG, [start], S.now.min, gebCtx(), S.focus); advies = goed; const o = goed[0];
-  if (!o) return `<div class="blok"><p>${af.every(x => x.waarom === 'dicht') ? `Volgens de liftstand van ${toen() || 'nu'} is alles dicht.` : 'Ik vind geen gebied waar je nu nog goed naartoe kunt.'}</p></div>`;
-  const wn = onbekend(o).filter(x => x !== 'mist' || o.wolk > .8), later = o.hier && S.now.live ? B.straks(S.net, GG, [start], S.now.min, gebCtx(), S.focus, o) : null, erna = later && `Vanaf ongeveer ${hm(later.t)} beter: <b>${KANT(later.o.G.g)}</b>${later.o.r.min > B.WEEG.hier ? `, ${Math.round(later.o.r.min)} min` : ''}`, h = o.hier ? S.now.live ? 'Blijf hier: ' : 'Hier: ' : '';
-  return `<article class="doel"><p class="mut">${o.hier ? blijf && goed.length > 1 ? 'Elders is het niet duidelijk beter' : 'Dit komende uur' : `Als je er bent, rond ${hm(S.now.min + o.r.min)}`}</p><h2>${o.hier ? h + KANT(o.G.g) : 'Naar ' + (o.G.g === 2 || o.G.g === 3 ? 'de ' : '') + KANT(o.G.g)}</h2>${o.hier ? '' : `<p class="mut">Ongeveer ${Math.round(o.r.min)} min hiervandaan, rijen niet meegerekend</p>`}
-    <ul class="f">${redenen(o)}${erna ? feit('klok', erna, 1) : ''}${wn.length ? feit('vraag', `Weet ik niet: ${enz(wn)}`, 1, 'stil') : ''}</ul><div class="rij vast">${o.hier ? '' : `<button class="hoofd" data-doel="${o.G.g}">Deze kant op</button>`}<button data-gebied="0">Waarom?</button></div></article>
-    ${goed.length > 1 ? `<div class="lijst gebieden">${goed.slice(1, 3).map((x, n) => rijtje(x, n + 1)).join('')}</div>` : ''}${afZin(af)}`;
+const rijtje = (o, n, c) => `<button data-gebied="${n}"><span class="wat"><b>${up(KANT(o.G.g))}</b><span>${up(kort(o)[1].replace('Vooral z', 'Z').replace(' bij een heldere lucht', ''))}</span></span>${o.wolk > .8 ? '' : staven(o.G, c, S.now.min, 1)}<span>${o.hier ? 'ook hier' : `${Math.round(o.r.min)} min`}</span></button>`;
+function waarBlok(start, kop, tussen) {
+  GG ??= B.maakGebieden(S.net); const c = gebCtx(), { goed, af, blijf } = B.waarheen(S.net, GG, [start], S.now.min, c, S.focus); advies = goed; const o = goed[0];
+  if (!o) return `${held('onbekend', kop)}${tussen}<div class="blok"><p>${af.every(x => x.waarom === 'dicht') ? `Volgens de liftstand van ${toen() || 'nu'} is alles dicht.` : 'Ik vind geen gebied waar je nu nog goed naartoe kunt.'}</p></div>`;
+  const wn = onbekend(o).filter(x => x !== 'mist' || o.wolk > .8), later = o.hier && S.now.live ? B.straks(S.net, GG, [start], S.now.min, c, S.focus, o) : null, erna = later && `Vanaf ongeveer ${hm(later.t)} beter: <b>${KANT(later.o.G.g)}</b>${later.o.r.min > B.WEEG.hier ? `, ${Math.round(later.o.r.min)} min` : ''}`, h = o.hier ? S.now.live ? 'Blijf hier: ' : 'Hier: ' : '';
+  return `${held(hemel(o), `${kop}<div class="doel"><p class="kicker">${o.hier ? blijf && goed.length > 1 ? 'Elders is het niet duidelijk beter' : 'Dit komende uur' : `${Math.round(o.r.min)} min hiervandaan, zonder rijen`}</p><h2>${o.hier ? h + KANT(o.G.g) : 'Naar ' + (o.G.g === 2 || o.G.g === 3 ? 'de ' : '') + KANT(o.G.g)}</h2>
+    ${o.wolk > .8 ? '' : staven(o.G, c, S.now.min)}<ul class="f">${redenen(o)}${erna ? feit('klok', erna, 1) : ''}${wn.length ? feit('vraag', `Weet ik niet: ${enz(wn)}`, 1, 'stil') : ''}</ul>${herkomst(o)}<div class="rij${o.hier ? '' : ' vast'}">${o.hier ? '' : `<button class="hoofd" data-doel="${o.G.g}">Deze kant op</button>`}<button data-gebied="0">Waarom?</button></div></div>`)}${tussen}
+    ${goed.length > 1 ? `<h2 class="kopje">Andere kanten</h2><div class="lijst gebieden">${goed.slice(1, 3).map((x, n) => rijtje(x, n + 1, c)).join('')}</div>` : ''}${afZin(af)}`;
 }
 function gebiedSheet(n) {
   const o = advies[n], G = o.G, l = G.liften.filter(i => S.st.lift[i] === 'open').length, vs = toen(), niet = [...onbekend(o), 'hoe lang de rijen zijn', 'hoe de sneeuw er echt bij ligt'], x = camera(), cam = x && o.mist != null;
@@ -276,21 +283,22 @@ function gebiedSheet(n) {
     <div class="blok"><dl><dt>Bekend</dt><dd>${vs ? `${l} van de ${G.liften.length} liften ${vers() ? 'open' : 'waren open'}, stand van ${vs}.` : 'Geen liftstand.'}${cam ? ` Webcam ${hm(x.m)}: ${BERG[x.weer].toLowerCase()}.` : ''}</dd><dt>Verwacht</dt><dd>${o.wolk != null || o.T != null ? `Weerbericht van ${at(new Date(S.wxAt).toISOString())}${o.T != null ? `: ${graad(o.T)}${o.stoot != null ? `, windstoten ${Math.round(o.stoot)} km/u` : ''}` : ''}. ` : ''}Zon en schaduw komen uit de zonnestand en de bergen. ${o.luw != null && o.stoot >= B.WEEG.hard ? 'Of het er uit de wind ligt, is berekend met de vorm van de bergen. ' : ''}Kans op een rij is een inschatting.</dd><dt>Weet ik niet</dt><dd>${up(enz(niet))}.</dd></dl></div>
     ${o.r && !o.hier ? `<div class="blok"><h2>Zo kom je er</h2>${stepList(C.steps(S.net, o.r.pad))}<div class="rij vast"><button class="hoofd" data-doel="${G.g}">Deze kant op</button><button data-weg-kaart>${ic('kaart')}Kaart</button></div></div>` : ''}`, b => { const k = b.querySelector('[data-weg-kaart]'); if (k) k.onclick = () => { kijk = null; S.hl = o.r.pad; closeSheet(); show('kaart'); }; });
 }
-function doelBlok(start) {                                                                    // onderweg: alleen de volgende stap
+function doelBlok(start, kop, tussen) {                                                                    // onderweg: alleen de volgende stap
   GG ??= B.maakGebieden(S.net); const c = gebCtx(), G = GG[S.doel], r = B.reis(S.net, [start], G, c); if (!r || r.min <= B.WEEG.hier) { S.doel = null; return ''; }
   const o = { ...B.beoordeel(S.net, G, S.now.min + r.min, c, S.focus), r, zonT: B.zonTot(S.net, G, S.now.min + r.min, c) }, st = C.steps(S.net, r.pad), k = st.findIndex(s => s.t === 'l'), nu = k < 0 ? st : st.slice(0, k + 1); advies = [o]; weg = r.pad;
-  return `<article class="doel"><p class="mut">Op weg naar ${KANT(G.g)}, nog ongeveer ${Math.round(r.min)} min</p><h2>Eerst dit</h2>${stepList(nu)}<ul class="f">${redenen(o)}</ul><div class="rij vast"><button data-gebied="0">Hele route</button><button data-wegkaart>${ic('kaart')}Kaart</button></div></article>
+  return `${held(hemel(o), `${kop}<div class="doel"><p class="kicker">Op weg naar ${KANT(G.g)}, nog ${Math.round(r.min)} min</p><h2>Eerst dit</h2>${stepList(nu)}<div class="rij vast"><button data-gebied="0">Hele route</button><button data-wegkaart>${ic('kaart')}Kaart</button></div></div>`)}${tussen}
+    <h2 class="kopje">Als je er bent</h2><ul class="f nu">${redenen(o)}</ul>
     <div class="lijst">${k < 0 ? '' : `<button data-lift="${st[k].i}">${ic('lift')}Ik zit in ${esc(st[k].nm)}${ic('verder')}</button>`}<button data-geendoel>${ic('sluit')}Toch ergens anders heen${ic('verder')}</button></div>`;
 }
 let weg = null;
 function dagBlok() {                                                                          // zonder plek: waar begin je, en waar is het later op de dag beter?
   GG ??= B.maakGebieden(S.net); const c = gebCtx(), T = S.now.live ? S.now.min : 0, M = [T < 600 && ['Ochtend', 600], T >= 600 && ['Nu', T], T < 750 && ['Middag', 840]].filter(x => x && x[1] <= 930), r = weerRegels(), R = GG.map(G => B.reis(S.net, home(), G, c));
-  const rij = M.map(([nm, t]) => {
+  let eerste = null; const rij = M.map(([nm, t]) => {
     const A = GG.map((G, g) => { const w = R[g]; if (!w || nm === 'Ochtend' && 510 + w.min > t + 30 || c.late[w.n] < t + 45 || c.late[w.n] < 0) return null; const o = B.beoordeel(S.net, G, t, c, S.focus); return o && { ...o, zonT: B.zonTot(S.net, G, t, c), min: w.min, waarde: o.cijfer - (nm === 'Ochtend' ? B.WEEG.min * w.min : 0) }; }).filter(Boolean).sort((a, b) => b.waarde - a.waarde);
-    if (!A.length) return ''; const [a, b] = A, gelijk = b && a.waarde - b.waarde < .03, [i, z, k] = kort(a);
+    if (!A.length) return ''; const [a, b] = A, gelijk = b && a.waarde - b.waarde < .03, [i, z, k] = kort(a); eerste ??= a;
     return `<li><b>${nm}</b><div><strong>${up(KANT(a.G.g))}${gelijk ? ` of ${KANT(b.G.g)}` : ''}</strong><span>${ic(i, k)}${z}</span>${nm === 'Ochtend' && a.min > 15 ? `<span class="mut">Vanaf ${esc(S.base)} ongeveer ${Math.max(1, Math.round(a.min))} min, rijen niet meegerekend</span>` : ''}</div></li>`; }).filter(Boolean);
   const heeft = !!voorspeld(1800, 720, S.now.day);
-  return `<section class="blok dag"><h2>${S.now.live ? 'Vandaag' : up(dag())} in het kort</h2>${r.length ? `<ul class="f">${r.join('')}</ul>` : ''}${rij.length ? `<ul class="uren">${rij.join('')}</ul>` : `<p>Volgens de liftstand van ${toen() || 'nu'} vind ik geen open gebied dat je haalt.</p>`}${heeft ? '' : '<p class="mut">Geen weerbericht. Dit is alleen de zon en de schaduw van de bergen, niet de wolken, sneeuw of wind.</p>'}</section>`;
+  return held(heeft ? hemel(eerste) : 'onbekend', `<p class="kicker">${S.now.live ? 'Vandaag' : up(dag())} in het kort</p>${rij.length ? `<ul class="uren">${rij.join('')}</ul>` : `<p>Volgens de liftstand van ${toen() || 'nu'} vind ik geen open gebied dat je haalt.</p>`}${r.length ? `<ul class="f">${r.join('')}</ul>` : ''}${heeft ? '' : '<p class="bron">Geen weerbericht. Dit is alleen de zon en de schaduw van de bergen, niet de wolken, sneeuw of wind.</p>'}`);
 }
 
 // ---------- tab Nu ----------
@@ -300,7 +308,7 @@ function renderNu() {
   const extra = !S.now.live ? meld(['De liften zijn nu dicht.', `Ze draaien van 08:30 tot 16:00. Dit is een vooruitblik voor ${dag()} 10:00${toen() ? `, met de liftstand van ${toen()}` : ''}.`], 'maan', 'kalm') : oud ? meld([`De liftstand is van ${toen()}.`, 'Let op de borden.'], 'let', 'kalm') : '';
   if (!S.loc) {
     const first = net.lifts.map((l, i) => i).filter(i => home().includes(net.lifts[i].s[0]) && net.lifts[i].ty !== 'sleep');
-    el.innerHTML = `<svg class="berg" aria-hidden="true"><use href="#i-berg"/></svg><p class="mut">Pistewijs, voor Snow Space Salzburg</p>${extra}${dagBlok()}${nuBlok(false)}<h1>${VRAAG()}</h1><p>Dan zeg ik waar het beter is, en of dat nog zo is als je er bent.</p>
+    el.innerHTML = `${dagBlok()}${extra}${nuBlok(false)}<h1>${VRAAG()}</h1><p class="mut">Dan zeg ik waar het beter is, en of dat nog zo is als je er bent.</p>
       <div class="rij vast"><button class="${S.now.live ? 'hoofd' : ''}" data-gps>${ic('plek')}${S.gps === 'zoekt' ? 'Locatie zoeken…' : 'Gebruik mijn locatie'}</button></div>${gpsNote()}
       <h3 class="kopje">Of tik je lift aan</h3><div class="lijst">${(S.near.length ? S.near : first).map(liftRij).join('')}<button data-kies>${ic('meer')}Andere lift${ic('verder')}</button></div>
       <div class="lijst"><button data-tab="meer">${ic('huis')}Je slaapt in ${esc(S.base)}<span>Wijzig</span></button>${navigator.standalone === false ? `<button data-zetop>${ic('deel')}Zet op je beginscherm${ic('verder')}</button>` : ''}</div>${standLine()}`;
@@ -309,27 +317,25 @@ function renderNu() {
   const L = S.loc, start = C.startOf(net, L), c = ctx(), T = S.now.min;
   const where = L.kind === 'lift' ? [S.now.live ? 'Je zit in' : 'Vanaf', net.lifts[L.i].nm] : L.kind === 'piste' ? ['Je bent op piste', `${net.trails[L.i].no} ${naam(net.trails[L.i])}`] : ['Je bent bij', L.nm];
   const sure = L.manual ? '' : L.sure ? '<p class="mut">Herkend met gps</p>' : '<p class="mut">Weet ik niet zeker. Klopt het niet? Tik je lift aan:</p>';
-  let h = `<div class="kop"><div><p class="mut">${where[0]}</p><h1>${esc(where[1])}</h1>${sure}</div><button data-kies>Wijzig</button></div>${extra}`;
-  if (!L.manual && !L.sure) h += `<div class="rij">${S.near.filter(i => !(L.kind === 'lift' && i === L.i)).slice(0, 3).map(liftBtn).join('')}</div>`;
-  const nb = nuBlok();
-  if (S.doel != null && !S.run) { const d = doelBlok(start); if (d) { const w = homePath(start); if (w && w.late - T < C.RULES.warn && needsLift(start)) h += meld(getGoing(w), 'klok'); el.innerHTML = h + d + nb + standLine(); return; } }
+  const kop = `<div class="kop"><div><p class="mut">${where[0]}</p><h1>${esc(where[1])}</h1>${sure}</div><button data-kies>Wijzig</button></div>`; let h = extra;
+  if (!L.manual && !L.sure) h = `<div class="rij">${S.near.filter(i => !(L.kind === 'lift' && i === L.i)).slice(0, 3).map(liftBtn).join('')}</div>` + h;
+  const nb = nuBlok(true, !!S.run || S.doel != null);
+  if (S.doel != null && !S.run) { const w = homePath(start), d = doelBlok(start, kop, (w && w.late - T < C.RULES.warn && needsLift(start) ? meld(getGoing(w), 'klok') : '') + h); if (d) { el.innerHTML = d + nb + standLine(); return; } }
   if (S.run) {
     const o = S.run;
-    h += nb + `<div class="kaartje"><h2>Je afdaling</h2><p class="mut">${maten(o)}</p>${stepList(o.steps)}<div class="rij vast"><button data-kaart="-1">${ic('kaart')}Op de kaart</button><button data-anders>Toch anders</button></div></div>
-      <h2 class="vraag">Welke lift pak je daarna?</h2><div class="lijst">${o.lifts.map(l => liftRij(l.i)).join('')}<button data-kies>${ic('meer')}Andere lift${ic('verder')}</button></div>`;
+    h = held(hemel(B.toestand(net, (GG ??= B.maakGebieden(net))[B.gebiedVan(net, net.trails[o.path?.find(e => e.t === 'p')?.i ?? 0])], T, gebCtx())), `${kop}<p class="kicker">Je afdaling, ongeveer ${Math.max(1, Math.round(o.min))} min</p><h2>${esc(title(o))}</h2>${stepList(o.steps)}<div class="rij vast"><button data-kaart="-1">${ic('kaart')}Op de kaart</button><button data-anders>Toch anders</button></div>`) + h + nb + `<h2 class="vraag">Welke lift pak je daarna?</h2><div class="lijst">${o.lifts.map(l => liftRij(l.i)).join('')}<button data-kies>${ic('meer')}Andere lift${ic('verder')}</button></div>`;
     el.innerHTML = h + standLine(); return;
   }
   const way = homePath(start), stuck = !way, hurry = !stuck && way.late - T < C.RULES.warn && needsLift(start);
   if (stuck) h += meld(noWay(start));
   else if (hurry) h += T <= way.late - 10 ? `<div class="lijst"><button data-terug>${ic('klok', 'let')}Uiterlijk ${hm(way.late)} richting ${esc(S.base)}${ic('verder')}</button></div>` : meld(getGoing(way), 'klok');
-  if (!(hurry && T > way.late - 10)) h += waarBlok(start);
+  h = hurry && T > way.late - 10 ? held('onbekend', kop + h) + nuBlok() : waarBlok(start, kop, h + nb);
   h += `<h2 class="kopje" id="wens">Wat wil je vooral?</h2><div class="keus" role="group" aria-labelledby="wens">${[['zon', 'Zon'], ['sneeuw', 'Sneeuw'], ['rustig', 'Geen rij'], ['nieuw', 'Nieuw']].map(([k, n]) => `<button data-focus="${k}" aria-pressed="${S.focus.has(k)}">${ic(k === 'rustig' ? 'rij' : k)}${n}</button>`).join('')}</div>`;
-  h += nb + '<h2 class="kopje">Of kies zelf je volgende afdaling</h2>';
+  h += '<h2 class="kopje">Kies zelf je volgende afdaling</h2>';
   shown = C.rank(net, C.descents(net, start, c), S.focus);
   const n = S.more ? shown.length : 3;
-  h += shown.slice(0, n).map((o, i) => `<article class="kaartje"><div class="nrs"><span>${o.steps.filter(s => s.t === 'p').slice(0, 6).map(badge).join('')}</span><h2>${esc(title(o))}</h2></div><p class="mut">${maten(o)}</p>
-    <ul class="f">${feit('lift', `Naar <b>${esc(names(o.lifts.length > 3 ? [...o.lifts.slice(0, 2).map(l => net.lifts[l.i].nm), `nog ${o.lifts.length - 2} liften`] : o.lifts.map(l => net.lifts[l.i].nm)))}</b>`, 1)}${facts(o, stuck, hurry)}</ul>
-    <div class="rij vast"><button class="${i ? '' : 'hoofd'}" data-neem="${i}">Deze neem ik</button><button data-kaart="${i}">${ic('kaart')}Kaart</button></div></article>`).join('');
+  h += shown.slice(0, n).map((o, i) => `<article class="kaartje"><div class="nrs"><span>${o.steps.filter(s => s.t === 'p').slice(0, 6).map(badge).join('')}</span><h2>${esc(title(o))}</h2></div><p class="mut">${maten(o)}<br>Naar ${esc(names(o.lifts.length > 3 ? [...o.lifts.slice(0, 2).map(l => net.lifts[l.i].nm), `nog ${o.lifts.length - 2} liften`] : o.lifts.map(l => net.lifts[l.i].nm)))}</p>
+    <ul class="f">${facts(o, stuck, hurry)}</ul><button class="neem" data-neem="${i}" aria-label="Neem ${esc(title(o))}">${ic('verder')}</button></article>`).join('');
   if (!shown.length) h += `<div class="kaartje"><p>${kleuren(false) ? `Met alleen ${kleuren(true)} vind ik vanaf hier` : 'Vanaf hier vind ik'} geen open afdaling naar een open lift. Kijk op de borden, of kies een andere lift.</p></div>`;
   const over = net.lifts.map((l, i) => i).filter(i => S.st.lift[i] !== 'closed' && (net.lifts[i].s[0] === start || net.lifts[i].both && net.lifts[i].s.at(-1) === start) && !(L.kind === 'lift' && L.i === i));
   const onder = [shown.length > 3 && `<button data-meer>${ic('meer')}${S.more ? 'Minder tonen' : `Alle ${shown.length} afdalingen`}${ic('verder')}</button>`, ...over.map(i => `<button data-lift="${i}" data-van="${start}">${ic('lift')}Overstappen: ${esc(net.lifts[i].nm)}${ic('verder')}</button>`), !stuck && !hurry && `<button data-terug>${ic('huis')}Route naar ${esc(S.base)}${ic('verder')}</button>`].filter(Boolean);
@@ -338,10 +344,10 @@ function renderNu() {
 }
 // Wat nu telt, bovenaan: zon, dichte liften en drukte. Alleen wat de app echt weet.
 const BERG = { zon: 'Zon op de berg', half: 'Zon en wolken op de berg', wolken: 'Bewolkt op de berg', mist: 'Mist of lage wolken op de berg' };
-function nuBlok(weer = true) {
+function nuBlok(weer = true, lucht = true) {
   if (!S.now.live) return ''; const r = [], x = camera(), w = weather(1800, S.now.min), o = x && oordeel(scheelt(x)), nm = a => { const b = a.map(i => esc(S.net.lifts[i].nm)); return b.length > 4 ? `${b.slice(0, 3).join(', ')} en nog ${b.length - 3}` : b.join(', '); };
   if (x) r.push(feit(x.weer === 'zon' || x.weer === 'half' ? 'zon' : 'wolk', `${BERG[x.weer]}${x.dalmist ? ', mist in het dal' : ''} <span class="mut">webcam ${hm(x.m)}</span>${o && !o.startsWith('klopt') ? `<br><span class="mut">${up(o)}</span>` : ''}`, 1, x.weer === 'half' ? 'half' : ''));
-  else if (w) r.push(feit(w.cloud > .6 ? 'wolk' : 'zon', `${LUCHT(w.cloud)}${waarZon(wolken(S.now.min))} <span class="mut">volgens het weerbericht</span>`, 1, w.cloud > .4 ? 'half' : ''));
+  else if (w && lucht) r.push(feit(w.cloud > .6 ? 'wolk' : 'zon', `${LUCHT(w.cloud)}${waarZon(wolken(S.now.min))} <span class="mut">volgens het weerbericht</span>`, 1, w.cloud > .4 ? 'half' : ''));
   const A = S.net.lifts.map((l, i) => i), dicht = A.filter(i => S.st.lift[i] === 'closed' && (vers(S.net.lifts[i].k) || S.own.v[S.net.lifts[i].nm])), c = ctx(), druk = A.filter(i => S.st.lift[i] !== 'closed' && C.queue(S.net, i, c, S.now.min).level > 1);
   if (weer) r.push(...weerRegels());
   if (dicht.length) r.push(feit('let', `Dicht: ${nm(dicht)}`, 1));
@@ -407,7 +413,7 @@ function renderLunch() {
   const unk = all.filter(x => !x.svc && !x.h.bar).length;
   el.innerHTML = `<h1>Lunch</h1><p class="mut">Vanaf ${esc(S.loc.kind === 'lift' ? S.net.lifts[S.loc.i].nm : 'je plek')}, gerekend vanaf ${hm(S.now.min)}</p>
     <div class="keus" role="group" aria-label="Filter hutten">${[['bediening', 'Bediening', 'schaal'], ['zon', 'Zon', 'zon'], ['muziek', 'Muziek', 'muziek'], ['dichtbij', 'Dichtbij', 'klok']].map(([k, n, t]) => `<button data-lf="${k}" aria-pressed="${F.has(k)}">${ic(t)}${n}</button>`).join('')}</div>
-    ${huts.slice(0, S.alleHutten ? 99 : 3).map((x, i) => `<button class="hut" data-hut="${i}"><span class="r"><b>${esc(x.h.nm)}</b><span>${Math.max(1, Math.round(x.min))} min ${ic('verder', 'stil')}</span></span><span class="f">${ic(x.svc ? 'schaal' : 'vraag', 'stil')}<span>${esc(hutLine(x))}</span></span><span class="f">${ic(x.txt === 'Bewolkt' ? 'wolk' : x.sun || !tab ? 'zon' : 'schaduw', tab ? '' : 'half')}<span>${x.txt}</span></span><span class="f">${ic('lift', 'stil')}<span>${x.lifts ? `Met ${x.lifts} ${x.lifts > 1 ? 'liften' : 'lift'}` : 'Zonder lift te bereiken'}</span></span>${x.dicht ? `<span class="f dicht">${ic('let')}<span>${x.dicht}</span></span>` : ''}</button>`).join('') || '<div class="blok"><p>Geen hut die aan alles voldoet.</p></div>'}
+    ${huts.slice(0, S.alleHutten ? 99 : 3).map((x, i) => `<button class="hut" data-hut="${i}"><span class="r"><b>${esc(x.h.nm)}</b><span>${x.lifts ? `${x.lifts} ${x.lifts > 1 ? 'liften' : 'lift'}, ` : ''}${Math.max(1, Math.round(x.min))} min ${ic('verder', 'stil')}</span></span><span class="f">${ic(x.svc ? 'schaal' : 'vraag', 'stil')}<span>${esc(hutLine(x))}</span></span><span class="f">${ic(x.txt === 'Bewolkt' ? 'wolk' : x.sun || !tab ? 'zon' : 'schaduw', tab ? '' : 'half')}<span>${x.txt}</span></span>${x.dicht ? `<span class="f dicht">${ic('let')}<span>${x.dicht}</span></span>` : ''}</button>`).join('') || '<div class="blok"><p>Geen hut die aan alles voldoet.</p></div>'}
     ${huts.length > 3 ? `<div class="rij"><button data-hutten>${S.alleHutten ? 'Minder tonen' : `Alle ${huts.length} hutten`}</button></div>` : ''}
     ${unk && S.alleHutten ? `<p class="mut">Van ${unk} bereikbare hutten weet ik niet of er bediening is. Ben je er geweest? Tik de hut aan en vul het in, dan onthoudt de app het.</p>` : ''}${standLine()}`;
 }
@@ -579,7 +585,12 @@ function onFix(p) {
 
 // ---------- bediening ----------
 const VIEW = { nu: renderNu, lunch: renderLunch, kaart: renderMap, meer: renderMeer };
-function render() { if (!S.net || !S.st) return; S.now = clock(); VIEW[S.tab](); keep(); }
+function render() { if (!S.net || !S.st) return; S.now = clock(); VIEW[S.tab](); keep(); lichtrand(); }
+function lichtrand() {                                                                              // de lichtrand achter de statusbalk krijgt de kleur van de lucht, tot je naar beneden schuift
+  const h = S.tab === 'nu' && scrollY < 30 && document.querySelector('#nu .held'), k = h ? getComputedStyle(h).getPropertyValue('--top').trim() : ''; if (k === lichtrand.k) return; lichtrand.k = k;
+  document.documentElement.style.setProperty('--rand', k || 'var(--bg)'); const v = k || getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = v; });
+}
+addEventListener('scroll', lichtrand, { passive: true });
 const keep = () => store.set('sessie', { t: Date.now(), net: S.net?.id, loc: S.loc, run: S.run, doel: S.doel });
 function show(t) { S.tab = t; for (const k in VIEW) $(k).hidden = k !== t; document.querySelectorAll('nav button').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); render(); if (t !== 'kaart') window.scrollTo(0, 0); }
 const toggle = (set, k, key) => { set.has(k) ? set.delete(k) : set.add(k); store.set(key, [...set]); };
@@ -590,15 +601,15 @@ document.addEventListener('click', e => {
   else if ('gps' in d) { if ($('blad').open) { S.loc = S.run = null; closeSheet(); show('nu'); } startGps(); }
   else if ('kies' in d) chooser();
   else if (d.lift) { const i = +d.lift; pickLift(i, S.net.lifts[i].both && d.van != null && +d.van === S.net.lifts[i].s.at(-1)); }
-  else if (d.focus) { toggle(S.focus, d.focus, 'focus'); S.more = false; renderNu(); }
-  else if (d.neem) { S.run = shown[d.neem]; for (const x of S.run.path) if (x.t === 'p') S.done.add(S.net.trails[x.i].id); store.set('done', [...S.done]); renderNu(); window.scrollTo(0, 0); }
+  else if (d.focus) { toggle(S.focus, d.focus, 'focus'); S.more = false; render(); }
+  else if (d.neem) { S.run = shown[d.neem]; for (const x of S.run.path) if (x.t === 'p') S.done.add(S.net.trails[x.i].id); store.set('done', [...S.done]); render(); window.scrollTo(0, 0); }
   else if (d.gebied) gebiedSheet(+d.gebied);
   else if (d.doel) { S.doel = +d.doel; S.run = null; closeSheet(); show('nu'); window.scrollTo(0, 0); }
-  else if ('geendoel' in d) { S.doel = null; renderNu(); window.scrollTo(0, 0); }
+  else if ('geendoel' in d) { S.doel = null; render(); window.scrollTo(0, 0); }
   else if ('wegkaart' in d) { kijk = null; S.hl = weg; show('kaart'); }
   else if (d.kaart) { kijk = null; S.hl = (d.kaart === '-1' ? S.run : shown[d.kaart]).path; show('kaart'); }
-  else if ('anders' in d) { for (const x of S.run.path) if (x.t === 'p') S.done.delete(S.net.trails[x.i].id); store.set('done', [...S.done]); S.run = null; renderNu(); }
-  else if ('meer' in d) { S.more = !S.more; renderNu(); }
+  else if ('anders' in d) { for (const x of S.run.path) if (x.t === 'p') S.done.delete(S.net.trails[x.i].id); store.set('done', [...S.done]); S.run = null; render(); }
+  else if ('meer' in d) { S.more = !S.more; render(); }
   else if ('terug' in d) routeHome();
   else if (d.lf) { toggle(S.lunch, d.lf, 'lunch'); renderLunch(); }
   else if (d.hut) hutSheet(huts[d.hut]);

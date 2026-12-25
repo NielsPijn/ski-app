@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pistewijs">
 <meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
-<meta name="theme-color" content="#e8edf2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1219" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="app.css">
@@ -45,17 +45,19 @@
 <symbol id="i-ververs" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 2.8v4.7h-4.7"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
 <symbol id="i-loop" viewBox="0 0 24 24"><circle cx="13.5" cy="4" r="1.8" fill="currentColor" stroke="none"/><path d="M12.8 8.5l-2.6 6 4 2.7.8 4.8M10.2 14.5L7.5 21M12.8 8.5L8.5 10.5 7.8 14M12.8 8.5l2 3.5 3.2 1"/></symbol>
-<symbol id="i-berg" viewBox="0 0 400 172" preserveAspectRatio="xMidYMax slice">
-<circle cx="86" cy="50" r="22" fill="#ffc72c"/>
-<path fill="var(--ver)" d="M-60 172v-46l52-30 34 20 44-40 38 30 40-24 60 40 52-52 44 40 36-22 60 44 60-30v70z"/>
-<path fill="var(--berg)" d="M52 172L196 32l26 30 16-14 120 124z"/>
-<path fill="var(--kant)" d="M196 32l26 30 16-14 120 124H222l10-26-24-22 10-28-18-20z"/>
-<path fill="none" stroke="#d3122a" stroke-width="4.5" stroke-linecap="round" d="M188 56c-16 14 8 24-8 38s-38 12-32 32-18 22-22 46"/>
-<path fill="var(--bg)" d="M-60 172v-8c70-16 130 2 210-3s150-16 310 1v10z"/>
+<symbol id="i-berg" viewBox="0 12 400 106" preserveAspectRatio="xMidYMax slice">
+<circle cx="318" cy="46" r="21" fill="#ffc72c" style="opacity:var(--z)"/>
+<path fill="var(--ver)" d="M-60 118V80l52-24 34 15 44-31 38 23 40-18 60 31 52-40 44 31 36-17 60 34 60-23v57z"/>
+<g fill="var(--wolk)" style="opacity:var(--w)"><path d="M290 66a12 12 0 0 1 2-24 17 17 0 0 1 32-4 14 14 0 0 1 22 9 10 10 0 0 1-2 19z"/><path d="M34 50a10 10 0 0 1 2-20 14 14 0 0 1 26-3 11 11 0 0 1 18 8 8 8 0 0 1-2 15z"/></g>
+<path fill="var(--berg)" d="M66 118L186 14l24 22 14-10 108 92z"/>
+<path fill="var(--kant)" d="M186 14l24 22 14-10 108 92H214l8-20-20-16 8-21-14-14z"/>
+<path fill="none" stroke="#d3122a" stroke-width="3.5" stroke-linecap="round" d="M179 34c-14 10 7 18-7 28s-33 9-28 24-14 14-18 26"/>
+<g fill="var(--vlok)" style="opacity:var(--v)"><circle cx="40" cy="22" r="2.5"/><circle cx="92" cy="50" r="2"/><circle cx="130" cy="16" r="2.5"/><circle cx="258" cy="24" r="2.5"/><circle cx="300" cy="8" r="2"/><circle cx="352" cy="30" r="2.5"/><circle cx="374" cy="72" r="2"/><circle cx="16" cy="66" r="2"/><circle cx="236" cy="6" r="2"/><circle cx="330" cy="58" r="2"/></g>
+<path fill="var(--bg)" d="M-60 119v-9c70-17 130 1 210-5s150-18 310 0v14z"/>
 </symbol>
 </defs></svg>
 <main>
-  <section id="nu" class="tab"><svg class="berg" aria-hidden="true"><use href="#i-berg"/></svg><p class="wacht">Pistes laden…</p></section>
+  <section id="nu" class="tab"><header class="held onbekend"><p class="wacht">Pistes laden…</p><svg class="berg" aria-hidden="true"><use href="#i-berg"/></svg></header></section>
   <section id="lunch" class="tab" hidden></section>
   <section id="kaart" class="tab" hidden>
     <div id="map" aria-label="Pistekaart met zon en schaduw"></div>

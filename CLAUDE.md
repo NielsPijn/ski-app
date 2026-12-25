@@ -27,6 +27,7 @@ Statische web-app (HTML, CSS, ES-modules, geen buildstap), gemaakt voor de iPhon
 
 ## Regels
 - Zeg alleen dat een lift open is als de liften draaien en de stand van vandaag is (`vers()`). Anders: hoe het toen was, en wanneer.
+- Vorm: één ding springt eruit, het advies bovenaan in de lucht (`held()`, kleur volgt het weer via `hemel()`; weet de app het weer niet, dan grijs en zonder zon). Daaronder wit met dunne lijnen, geen kaartjes om alles heen. Zon per half uur staat als staafjes (`staven()`), gestreept als de wolken niet bekend zijn. Per scherm hooguit één zwarte knop.
 - Kleur betekent altijd iets: blauw, rood en zwart zijn pistes, geel is zon, oranje is let op, rode tekst is dicht. Knoppen zijn zwart (de belangrijkste) of grijs. Knoppen zijn minstens 48 px hoog, voor handschoenen.
 - Op een iPhone loopt de pagina soms door achter de statusbalk en begint hij soms eronder: werk met `--boven` en `--onder`, niet met vaste maten. De schermtest kijkt op 320, 375 en 440 px of alles past en of namen op de kaart niet over elkaar vallen.
 - Kleuren in de data: `b` blauw, `r` rood, `z` zwart. Let op: "blue" en "black" beginnen allebei met een b, dat ging al eens mis.
