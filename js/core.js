@@ -73,6 +73,9 @@ export function paths(net, from, c, { lifts = true, cost = null, v = RULES.ski, 
   return { D, T, to };
 }
 
+// Voor de weg naar huis of naar de lunch: zwart alleen als het niet anders kan.
+export const gentle = net => (e, m) => e.t === 'p' && net.trails[e.i].d === 'z' ? m * 4 + 5 : m;
+
 // Laatste moment waarop je op elk punt nog weg kunt en vóór liftsluiting thuiskomt. -1 = lukt niet op ski's.
 export function latest(net, base, c, { v = RULES.skiSlow, wait = RULES.waitSafe } = {}) {
   const L = new Float64Array(net.nodes.length).fill(-1), h = [];
@@ -233,16 +236,16 @@ export function rank(net, list, focus = new Set()) {
 
 // ---------- hutten ----------
 export function lunch(net, start, c, { max = 60 } = {}) {
-  const P = paths(net, [start], c), r = [];
+  const P = paths(net, [start], c, { cost: gentle(net) }), r = [];
   net.huts.forEach((h, i) => {
     const t = net.trails[h.t]; let m = Infinity, end = null, part = null;
-    if (c.st.trail[h.t] !== 'closed' && c.allow[t.d] !== false && P.D[t.a] < Infinity) {
+    if (c.st.trail[h.t] !== 'closed' && c.allow[t.d] !== false && P.T[t.a] < Infinity) {
       let best = Infinity, at = 0, run = 0;
       t.g.forEach((p, j) => { if (j) run += dist(t.g[j - 1], p); const d = dist(p, [h.lat, h.lon]); if (d < best) { best = d; at = run; } });
-      m = P.D[t.a] + at / RULES.ski / 60 + h.off / 60; end = t.a; part = h.t;
+      m = P.T[t.a] + at / RULES.ski / 60 + h.off / 60; end = t.a; part = h.t;
     }
     const near = dist(net.nodes[h.n], [h.lat, h.lon]);
-    if (near < 130 && P.D[h.n] + near / 60 < m) { m = P.D[h.n] + near / 60; end = h.n; part = null; }
+    if (near < 130 && P.T[h.n] + near / 60 < m) { m = P.T[h.n] + near / 60; end = h.n; part = null; }
     if (m > max) return;
     const path = P.to(end);
     r.push({ i, h, min: m, path, last: part, lifts: new Set(path.filter(e => e.t === 'l').map(e => e.i)).size });

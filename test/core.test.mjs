@@ -31,6 +31,9 @@ test('terugweg: hoe verder weg, hoe eerder je weg moet', () => {
   const c = ctx(openAll, 600), v = b => Math.max(...net.base[b].map(i => c.late[i])); log('uiterste vertrek', Object.fromEntries(Object.keys(net.base).map(b => [b, C.hm(v(b))])));
   assert(v('Flachau') < v('Wagrain') && v('Wagrain') < RULES_CLOSE && v('Flachau') > 12 * 60 && v('Kleinarl') < v('Wagrain'));
 });
+test('weg naar huis mijdt zwart als er een alternatief is', () => {
+  const c = ctx(openAll, 840); for (const nm of ['Achterjet', 'Grafenbergbahn 2', 'Flying Mozart 2', 'Sonntagskogelbahn 2']) { const P = C.paths(net, [net.lifts[L(nm)].s.at(-1)], c, { cost: C.gentle(net) }), t = home.slice().sort((a, b) => P.D[a] - P.D[b])[0], st = C.steps(net, P.to(t)); log(nm, P.T[t].toFixed(0), st.map(s => s.no || s.nm).join(' ')); assert(st.every(s => s.d !== 'z'), nm); }
+});
 test('knelpunten', () => { const c = ctx(openAll, 600); const k = [...c.neck].map(([i, s]) => net.lifts[i].nm + ': ' + [...s]); log(k); assert(c.neck.has(L('Strassalmbahn')) && c.neck.has(L('G-Link')) && !c.neck.has(L('Hirschkogelbahn'))); });
 test('afdalingen vanaf elke lift kloppen', () => {
   for (const st of [openAll, C.readStatus(net, [today])]) { const c = ctx(st, 640); net.lifts.forEach((l, i) => { if (st.lift[i] === 'closed') return; const o = C.rank(net, C.descents(net, l.s.at(-1), c)); log('\n' + l.nm); o.slice(0, 3).forEach(x => log('  ', x.score.toFixed(2), line(x)));

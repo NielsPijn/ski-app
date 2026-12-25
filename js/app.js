@@ -157,10 +157,10 @@ function chooser() {
 }
 function routeHome() {
   const start = S.loc ? C.startOf(S.net, S.loc) : null; if (start == null) return;
-  const c = ctx(), P = C.paths(S.net, [start], c), t = home().filter(b => P.D[b] < Infinity).sort((a, b) => P.D[a] - P.D[b])[0];
+  const c = ctx(), P = C.paths(S.net, [start], c, { cost: C.gentle(S.net) }), t = home().filter(b => P.D[b] < Infinity).sort((a, b) => P.D[a] - P.D[b])[0];
   if (t == null) return sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Met de huidige liftstand is er geen route op ski's.</p>`);
   const p = P.to(t), st = C.steps(S.net, p), n = st.filter(s => s.t === 'l').length;
-  sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Ongeveer ${Math.round(P.D[t])} min, ${n} ${n === 1 ? 'lift' : 'liften'}. Wachtrijen komen daar nog bij.</p>${n ? `<p>Uiterlijk om ${hm(S.late[start])} weg, gerekend met rustig skiën en ${C.RULES.waitSafe} min per lift.</p>` : ''}${stepList(st)}<div class="rij"><button data-toon>Op de kaart</button></div>`, b => b.querySelector('[data-toon]').onclick = () => { S.hl = p; closeSheet(); show('kaart'); });
+  sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Ongeveer ${Math.round(P.T[t])} min, ${n} ${n === 1 ? 'lift' : 'liften'}. Wachtrijen komen daar nog bij.</p>${n ? `<p>Uiterlijk om ${hm(S.late[start])} weg, gerekend met rustig skiën en ${C.RULES.waitSafe} min per lift.</p>` : ''}${stepList(st)}<div class="rij"><button data-toon>Op de kaart</button></div>`, b => b.querySelector('[data-toon]').onclick = () => { S.hl = p; closeSheet(); show('kaart'); });
 }
 
 // ---------- tab Lunch ----------
