@@ -25,6 +25,7 @@ function clock() {
   const d = new Date(today + 'T12:00:00Z'); if (min > 975) d.setUTCDate(d.getUTCDate() + 1);
   return { today, day: d.toISOString().slice(0, 10), min: 600, klok: min, live: false };       // buiten skitijd: vooruitblik op 10:00
 }
+const dag = () => new Date(S.now.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long' });
 const at = iso => iso ? new Date(iso.replace(/\.\d+/, '')).toLocaleString('nl-NL', { timeZone: 'Europe/Vienna', weekday: 'short', hour: '2-digit', minute: '2-digit' }) : null;
 
 // ---------- gegevens ----------
@@ -141,7 +142,7 @@ const needsLift = n => { const P = C.paths(S.net, [n], { st: S.st, allow: S.allo
 // ---------- tab Nu ----------
 let shown = [];
 function renderNu() {
-  const el = $('nu'), net = S.net, extra = S.now.live ? '' : `<div class="meld"><p>De liften draaien van 08:30 tot 16:00. Je ziet een vooruitblik voor ${new Date(S.now.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long' })} 10:00.</p></div>`;
+  const el = $('nu'), net = S.net, extra = S.now.live ? '' : `<div class="meld"><p>De liften draaien van 08:30 tot 16:00. Je ziet een vooruitblik voor ${dag()} 10:00.</p></div>`;
   if (!S.loc) {
     const first = net.lifts.map((l, i) => i).filter(i => home().includes(net.lifts[i].s[0]) && net.lifts[i].ty !== 'sleep');
     el.innerHTML = `<h1>In welke lift zit je?</h1>${extra}<div class="rij vast"><button class="hoofd" data-gps>${S.gps === 'zoekt' ? 'Locatie zoeken…' : 'Gebruik mijn locatie'}</button></div>${gpsNote()}
@@ -313,7 +314,7 @@ function waitSheet(msg = '') {
 function renderMeer() {
   const tot = S.net.trails.reduce((a, t) => a + t.len, 0), dn = S.net.trails.filter(t => S.done.has(t.id)).reduce((a, t) => a + t.len, 0), w = weather(1800, S.now.min), v = weather(900, S.now.min), o = S.st.lift.filter(x => x === 'open').length;
   $('meer').innerHTML = `<h1>Meer</h1>
-    <h3>Vandaag</h3><p>${w ? `Op 1.800 m ${Math.round(w.T)}°, op 900 m ${Math.round(v.T)}°. ${Math.round(w.cloud * 100)}% bewolkt, windstoten ${Math.round(w.wind)} km/u, ongeveer ${Math.round(w.fresh)} cm verse sneeuw in 24 uur.` : 'Geen weerbericht beschikbaar.'}</p><p>${S.files[0] ? `${o} van de ${S.net.lifts.length} liften in deze app zijn open.` : ''}</p>
+    <h3>${S.now.live ? 'Vandaag' : `Vooruitblik voor ${dag()} 10:00`}</h3><p>${w ? `Op 1.800 m ${Math.round(w.T)}°, op 900 m ${Math.round(v.T)}°. ${Math.round(w.cloud * 100)}% bewolkt, windstoten ${Math.round(w.wind)} km/u, ongeveer ${Math.round(w.fresh)} cm verse sneeuw in 24 uur.` : 'Geen weerbericht beschikbaar.'}</p><p>${S.files[0] ? `${o} van de ${S.net.lifts.length} liften in deze app zijn open.` : ''}</p>
     ${standLine()}<div class="rij"><button data-ververs>Ververs nu</button></div>
     <h3>Slaapplek</h3><p class="mut">Hier wil je aan het eind van de dag terug zijn.</p><select id="basis" aria-label="Slaapplek">${Object.keys(S.net.base).map(b => `<option${b === S.base ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>
     <h3>Welke pistes wil je?</h3><div class="rij">${Object.entries(KL).map(([k, n]) => `<button data-kl="${k}" aria-pressed="${S.allow[k] !== false}">${n[0].toUpperCase() + n.slice(1)}</button>`).join('')}</div>
@@ -326,7 +327,7 @@ function renderMeer() {
     <p><b>Zon</b> volgt uit de zonnestand en een hoogtemodel. Bomen en gebouwen tellen niet mee.</p>
     <p><b>Sneeuw</b> is een schatting uit temperatuur, neerslag, bewolking en zon.</p>
     <p><b>Goed eten</b> bij een hut betekent: 85 punten of meer in de Falstaff Hüttenguide 2025, of Genusspartner van Ski amadé. Tik een hut aan voor de bronnen.</p>
-    <p><b>De terugweg</b> is gerekend met rustig skiën, ${C.RULES.waitSafe} minuten wachten per lift en sluiting om 16:00. De app begint er pas over als je minder dan ${C.RULES.warn} minuten speling hebt, of als er iets dicht is. Hoe vaak een lift dit seizoen dicht stond, houdt LiftRadar bij.</p>
+    <p><b>De terugweg</b> is gerekend met rustig skiën, ${C.RULES.waitSafe} minuten wachten per lift en sluiting om 16:00. De app begint er pas over als je minder dan ${C.RULES.warn} minuten speling hebt, of als er iets dicht is. Kom je er op ski's niet, dan rekent hij met liften die je volgens snow-space.com ook naar beneden brengen. Hoe vaak een lift dit seizoen dicht stond, houdt LiftRadar bij.</p>
     <p><b>Lawines:</b> deze app is alleen voor geopende pistes. Kijk voor alles daarbuiten op <a href="https://lawine.salzburg.at/en" target="_blank" rel="noopener">het officiële lawinebulletin</a>.</p>
     <h3>Bronnen</h3><p class="mut">Pistes, liften en hutten: © OpenStreetMap contributors en OpenSkiData, via SlopePlan open data (ODbL). Liftstand: LiftRadar, liftradar.eu (CC BY 4.0). Weer: Open-Meteo.com (CC BY 4.0). Hoogtes: Terrain Tiles op AWS. Kaart: Leaflet.</p>`;
 }

@@ -93,7 +93,7 @@ with sync_playwright() as p:
     # 5. zonder bronnen
     w = World(); w.offline = True; pg = page(w, '2026-12-28T11:00:00%2B01:00'); pg.wait_for_timeout(1500); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); t = pg.locator('#nu').inner_text(); shot(pg, '12-offline'); ok('ik weet niet wat open is' in t and 'zonder wolken gerekend' in t and pg.locator('.kaartje').count() >= 1, 'zonder bronnen eerlijk en bruikbaar'); ok(not pg.errors, f'geen fouten {pg.errors}')
     # 6. 's avonds
-    w = World(); pg = page(w, '2026-12-27T21:00:00%2B01:00'); done(pg); shot(pg, '13-avond'); ok('vooruitblik voor maandag' in pg.locator('#nu').inner_text(), 'vooruitblik in de avond')
+    w = World(); pg = page(w, '2026-12-27T21:00:00%2B01:00'); done(pg); shot(pg, '13-avond'); ok('vooruitblik voor maandag' in pg.locator('#nu').inner_text(), 'vooruitblik in de avond'); pg.click('nav [data-tab=meer]'); t = pg.locator('#meer').inner_text(); shot(pg, '20-meer-avond'); ok('Vooruitblik voor maandag 10:00' in t and 'Vandaag' not in t, 'ook het weer in Meer zegt van welke dag het is')
     # 7. echt zonder bereik: na één keer laden moet de hele app uit het geheugen komen, ook de zon voor een andere dag
     def eigen(url, world):
         c = b.new_context(viewport={'width': 390, 'height': 844}, locale='nl-NL'); pg = c.new_page(); pg.errors = []; pg.on('pageerror', lambda e: pg.errors.append(str(e))); c.route(lambda u: not u.startswith('http://127.0.0.1'), world)
