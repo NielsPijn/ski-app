@@ -12,7 +12,9 @@ Alles draait in de browser. Er is geen server, geen account en geen API-sleutel.
 
 ## Op je iPhone zetten
 
-Open de link in Safari, tik op Deel en kies **Zet op beginscherm**. Open de app één keer met wifi, daarna werkt hij ook zonder bereik.
+Open de link in Safari, tik op Deel en kies **Zet op beginscherm**. Open de app daarna één keer vanaf je beginscherm terwijl je internet hebt: de iPhone bewaart die apart van Safari. Vanaf dan werkt hij ook zonder bereik.
+
+Een nieuwe versie haalt de app op de achtergrond binnen. Je ziet hem de keer daarna dat je de app opent.
 
 ## Zelf draaien
 
