@@ -33,21 +33,30 @@ export function makeNet(raw) {
 const norm = s => s.toLowerCase().replace(/\(.*?\)/g, '').replace(/^\d+[a-z]?\s+/, '').replace(/\biii\b/, '3').replace(/\bii\b/, '2').replace(/\bi\b\s*$/, '1')
   .normalize('NFD').replace(/[^a-z0-9]/g, '');
 const known = s => s === 'open' ? 'open' : s === 'closed' || s === 'preparation' ? 'closed' : 'unknown';
+// Waar een eigen melding over gaat: een piste met nummer, naam en kleur, of een los verbindingsstukje.
+export const runKey = t => '#' + (t.no || t.nm ? [t.no, t.nm, t.d].join('|') : t.id);
 export function readStatus(net, files, own = {}) {
-  const L = new Map(), S = new Map(), S2 = new Map();
+  const L = new Map(), S = new Map(), N = new Map(), name = k => k.split('#')[0], keys = [...new Set(net.trails.flatMap(t => t.k))].map(name);
   for (const f of files.filter(Boolean)) {
     for (const l of f.lifts || []) { L.set(l.name, known(l.status)); L.set('~' + norm(l.name), known(l.status)); }
-    for (const s of f.slopes || []) { S.set(s.name + '#' + s.difficulty, known(s.status)); const k = norm(s.name); S2.set(k, S2.has(k) && S2.get(k) !== known(s.status) ? 'unknown' : known(s.status)); }
+    for (const s of f.slopes || []) { S.set(s.name + '#' + s.difficulty, known(s.status)); const k = norm(s.name); N.set(k, N.has(k) ? null : known(s.status)); }
   }
   const lift = net.lifts.map(l => own[l.nm] || L.get(l.k) || L.get('~' + norm(l.k)) || [...L].find(([k]) => k[0] === '~' && norm(l.k).length > 8 && k.includes(norm(l.k)))?.[1] || 'unknown');
+  // LiftRadar geeft een piste soms ineens een andere moeilijkheid. Dan zoeken we op naam, maar alleen als die naam bij één piste hoort.
+  const read = k => k.startsWith('lift:') ? lift[net.lifts.findIndex(l => l.k === k.slice(5))] : S.get(k) ?? (keys.filter(x => x === name(k)).length === 1 ? N.get(norm(name(k))) : null);
+  // Een eigen melding telt voor de piste zelf. Een stuk waar ook een andere piste over loopt blijft dan open.
+  const solo = net.trails.filter(t => t.k.length === 1), named = new Set(solo.map(runKey)), mine = new Map(solo.filter(t => own[runKey(t)]).map(t => [t.k[0], own[runKey(t)]]));
   const trail = net.trails.map(t => {
-    if (own['#' + t.no + t.nm]) return own['#' + t.no + t.nm];
-    const v = t.k.map(k => S.get(k)).filter(Boolean);
-    if (v.length) return v.includes('open') ? 'open' : v.includes('unknown') ? 'unknown' : 'closed';
-    return t.nm.length > 6 && S2.get(norm(t.nm)) || 'unknown';
+    const o = own[runKey(t)]; if (o && (t.eens || !named.has(runKey(t)))) return o;
+    const v = t.k.map(k => mine.get(k) ?? read(k)).filter(Boolean);
+    if (!v.length || t.eens && (v.length < t.k.length || new Set(v).size > 1)) return 'unknown';
+    return v.includes('open') ? 'open' : v.includes('unknown') ? 'unknown' : 'closed';
   });
   return { lift, trail };
 }
+
+// Begintijd van een lift. Een paar gondels starten later in het seizoen eerder op de dag (net.vroeg is de eerste dag).
+export const opens = (net, i, day = '') => net.lifts[i].vroeg && day >= net.vroeg ? net.lifts[i].vroeg : net.lifts[i].op;
 
 // ---------- tijd per stuk ----------
 const pmin = (net, i, v) => net.trails[i].len / v / 60;
@@ -108,16 +117,13 @@ export function bottlenecks(net, c) {
   }
   return why;
 }
-// Welke dichte lift blokkeert de weg van een punt naar huis?
+// Wat blokkeert de weg van een punt naar huis? Eerst de dichte liften, en als die het niet verklaren de dichte pistes.
 export function blockers(net, from, base, c) {
-  const res = [];
-  net.lifts.forEach((l, i) => {
-    if (c.st.lift[i] !== 'closed') return;
-    const lift = c.st.lift.slice(); lift[i] = 'open';
-    const P = paths(net, [from], { ...c, st: { ...c.st, lift } });
-    if (base.some(b => P.D[b] < Infinity)) res.push(l.nm);
-  });
-  return res;
+  const home = (kind, open) => { const P = paths(net, [from], { ...c, st: { ...c.st, [kind]: c.st[kind].map((s, i) => open(i) ? 'open' : s) } }); return base.some(b => P.D[b] < Infinity); };
+  const lifts = net.lifts.filter((l, i) => c.st.lift[i] === 'closed' && home('lift', j => j === i)).map(l => l.nm);
+  if (lifts.length) return lifts;
+  const nm = i => `piste ${net.trails[i].no} ${net.trails[i].nm}`.replace('  ', ' ');
+  return [...new Set(net.trails.map((t, i) => i).filter(i => c.st.trail[i] === 'closed').map(nm))].filter(n => home('trail', i => nm(i) === n));
 }
 // Kans op een rij, alleen op basis van feiten. Nooit minuten: die zijn niet gemeten.
 export function queue(net, i, c, t) {
@@ -147,19 +153,20 @@ export function snow(w, sun, t) {
 }
 
 // ---------- afdalingen ----------
+const sameRun = (x, t) => x?.t === 'p' && x.d === t.d && x.no === t.no && (t.no !== '' || x.nm === t.nm);
 export const steps = (net, path) => {
   const r = [];
   for (const e of path) {
     const last = r.at(-1);
-    if (e.t === 'p') { const t = net.trails[e.i]; if (last?.t === 'p' && last.no === t.no && last.d === t.d) { last.len += t.len; last.ids.push(e.i); } else r.push({ t: 'p', no: t.no, nm: t.nm, d: t.d, len: t.len, ids: [e.i] }); }
+    if (e.t === 'p') { const t = net.trails[e.i]; if (sameRun(last, t)) { last.len += t.len; last.ids.push(e.i); } else r.push({ t: 'p', no: t.no, nm: t.nm, d: t.d, len: t.len, ids: [e.i] }); }
     else if (e.t === 'l') { if (last?.t !== 'l' || last.i !== e.i) r.push({ t: 'l', i: e.i, nm: net.lifts[e.i].nm }); }
     else r.push({ t: 'w', len: net.walks[e.i].len });
   }
   // korte verbindingsstukjes horen bij het vorige of volgende stuk
   const s = r.filter((x, i) => x.t !== 'p' || x.len >= 120 || r.length < 3 || !(r[i - 1]?.t === 'p' || r[i + 1]?.t === 'p'));
-  return s.reduce((o, x) => { const l = o.at(-1); if (x.t === 'p' && l?.t === 'p' && l.no === x.no && l.d === x.d) { l.len += x.len; l.ids.push(...x.ids); } else o.push({ ...x }); return o; }, []);
+  return s.reduce((o, x) => { const l = o.at(-1); if (x.t === 'p' && sameRun(l, x)) { l.len += x.len; l.ids.push(...x.ids); } else o.push({ ...x }); return o; }, []);
 };
-// c: { st, allow, t, sun(i,min), weather(ele,min), done:Set, late, neck }
+// c: { st, allow, t, day, sun(i,min), weather(ele,min), done:Set, late, neck }
 export function descents(net, start, c) {
   const board = net.nodes.map(() => []);
   net.lifts.forEach((l, i) => { if (c.st.lift[i] !== 'closed') { board[l.s[0]].push(i); if (l.both) board[l.s.at(-1)].push(i); } });
@@ -196,7 +203,7 @@ export function descents(net, start, c) {
     }
     const drop = net.nodes[start][2] - net.nodes[o.end][2];
     if (len < 250 || drop < 40) continue;
-    const q = board[o.end].map(i => ({ i, ...queue(net, i, c, c.t + min) })).map(q => ({ ...q, early: c.t + min < net.lifts[q.i].op })).sort((a, b) => a.early - b.early || a.level - b.level || (net.lifts[a.i].ty === 'sleep') - (net.lifts[b.i].ty === 'sleep'));
+    const q = board[o.end].map(i => ({ i, ...queue(net, i, c, c.t + min) })).map(q => ({ ...q, early: c.t + min < opens(net, q.i, c.day) })).sort((a, b) => a.early - b.early || a.level - b.level || (net.lifts[a.i].ty === 'sleep') - (net.lifts[b.i].ty === 'sleep'));
     const w = c.weather?.(ele / len, c.t + min / 2) ?? null, s = sunny ? sun / len : null;
     list.push({ ...o, len, min, drop, sun: s, real: s == null ? null : s * (1 - .85 * (w?.cloud ?? 0)), w, snow: snow(w, s, c.t), fresh: fresh / len, unknown: unk / len, lifts: q,
       slack: c.late ? (c.late[o.end] < 0 ? -Infinity : c.late[o.end] - (c.t + min)) : null, steps: steps(net, o.path) });

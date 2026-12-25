@@ -55,7 +55,7 @@ function weather(ele, min, day = S.now.day) {
 const pack = a => btoa(String.fromCharCode(...a)), unpack = s => Uint8Array.from(atob(s), c => c.charCodeAt());
 function sunTable(day) {
   if (S.sun[day]) return S.sun[day];
-  const key = 'zon-' + day, id = S.net.data + S.net.huts.length, o = store.get(key, null);
+  const key = 'zon-' + day, id = S.net.id, o = store.get(key, null);
   if (o && o.id === id) return S.sun[day] = { trails: unpack(o.t), huts: unpack(o.h) };
   if (!S.terrain.dem) return null;
   const r = S.terrain.day(S.net, day); store.set(key, { id, t: pack(r.trails), h: pack(r.huts) }); return S.sun[day] = r;
@@ -71,12 +71,13 @@ function recompute() {
   const c = { st: S.st, allow: S.allow }; S.neck = C.bottlenecks(S.net, c); S.late = C.latest(S.net, home(), c);
 }
 const home = () => S.net.base[S.base] || S.net.base.Alpendorf;
-function ctx() { const tab = sunTable(S.now.day); return { st: S.st, allow: S.allow, t: S.now.min, done: S.done, neck: S.neck, late: S.late, sun: (i, m) => sunAt(i, m, tab), weather: (e, m) => weather(e, m) }; }
+function ctx() { const tab = sunTable(S.now.day); return { st: S.st, allow: S.allow, t: S.now.min, day: S.now.day, done: S.done, neck: S.neck, late: S.late, sun: (i, m) => sunAt(i, m, tab), weather: (e, m) => weather(e, m) }; }
 
 // ---------- bouwstenen ----------
 const KL = { b: 'blauw', r: 'rood', z: 'zwart' };
 const badge = s => s.no ? `<span class="no ${s.d}" aria-label="piste ${esc(s.no)}, ${KL[s.d]}">${esc(s.no)}</span>` : `<span class="no ${s.d}" aria-label="${KL[s.d]}e piste">&nbsp;</span>`;
 const names = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' of ' + a.at(-1) : a[0] || '';
+const shut = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} en ${a.at(-1)} zijn dicht` : `${a[0]} is dicht`;
 const uniq = a => [...new Set(a)];
 const stepList = st => `<ol class="st">${st.map(s => s.t === 'p' ? `<li>${badge(s)}<span>${esc(s.nm || 'Piste')} <span class="mut">${km(s.len)}</span></span></li>` : s.t === 'l' ? `<li class="l">Lift: ${esc(s.nm)}${S.st.lift[s.i] === 'unknown' ? ' <span class="mut">(status onbekend)</span>' : ''}</li>` : `<li>Stukje lopen, ${s.len} m</li>`).join('')}</ol>`;
 const title = o => { const p = o.steps.filter(s => s.t === 'p'), big = p.filter(s => s.len > .12 * o.len); return uniq((big.length ? big : p).map(s => s.nm || KL[s.d] + 'e piste')).slice(0, 3).join(', '); };
@@ -97,10 +98,10 @@ function facts(o, banner) {
   if (o.snow) r.push(`<li class="sneeuw">Sneeuw waarschijnlijk ${o.snow.label}</li>`);
   if (S.done.size) r.push(`<li class="nieuw">${o.fresh > .7 ? 'Nieuw voor jou' : o.fresh < .25 ? 'Al gedaan' : 'Deels nieuw'}</li>`);
   r.push(queueLine(o));
-  if (o.lifts[0].early) { const l = S.net.lifts[o.lifts[0].i]; r.push(`<li class="let">${esc(l.nm)} gaat pas om ${hm(l.op)} open</li>`); }
+  if (o.lifts[0].early) { const i = o.lifts[0].i; r.push(`<li class="let">${esc(S.net.lifts[i].nm)} gaat pas om ${hm(C.opens(S.net, i, S.now.day))} open</li>`); }
   if (o.unknown > .3) r.push('<li>Onbekend of deze pistes open zijn, let op de borden</li>');
   if (!banner && o.slack != null) {
-    if (o.slack === -Infinity) { const b = C.blockers(S.net, o.end, home(), { st: S.st, allow: S.allow }); r.push(`<li class="let">Van daar kom je op ski's niet terug in ${esc(S.base)}${b.length ? `: ${esc(names(b))} is dicht` : ''}</li>`); }
+    if (o.slack === -Infinity) { const b = C.blockers(S.net, o.end, home(), { st: S.st, allow: S.allow }); r.push(`<li class="let">Van daar kom je op ski's niet terug in ${esc(S.base)}${b.length ? `: ${esc(shut(b))}` : ''}</li>`); }
     else if (o.slack < 0) r.push(`<li class="let">Dan haal je de laatste lift naar ${esc(S.base)} waarschijnlijk niet</li>`);
     else if (o.slack < C.RULES.warn && needsLift(o.end)) r.push(`<li class="let">Daarna uiterlijk om ${hm(S.now.min + o.min + o.slack)} richting ${esc(S.base)}</li>`);
   }
@@ -129,7 +130,7 @@ function renderNu() {
     el.innerHTML = h + standLine(); return;
   }
   const stuck = S.late[start] < 0, hurry = !stuck && S.late[start] - T < C.RULES.warn && needsLift(start);
-  if (stuck) { const b = C.blockers(net, start, home(), c); h += `<div class="meld"><p><b>Op ski's kom je nu niet terug in ${esc(S.base)}.</b></p><p>${b.length ? esc(names(b)) + ' is dicht volgens de laatste liftstand.' : 'Er is geen open route.'} Kijk op de borden, of reken op bus of taxi.</p></div>`; }
+  if (stuck) { const b = C.blockers(net, start, home(), c); h += `<div class="meld"><p><b>Op ski's kom je nu niet terug in ${esc(S.base)}.</b></p><p>${b.length ? esc(shut(b)) + ' volgens de laatste liftstand.' : 'Er is geen open route.'} Kijk op de borden, of reken op bus of taxi.</p></div>`; }
   else if (hurry) h += `<div class="meld"><p><b>Ga uiterlijk om ${hm(S.late[start])} richting ${esc(S.base)}.</b></p><p>Daarna haal je de laatste liften misschien niet meer.</p><div class="rij"><button data-terug>Route terug</button></div></div>`;
   h += `<div class="rij" role="group" aria-label="Wat telt nu het zwaarst?">${[['zon', 'Zon'], ['sneeuw', 'Sneeuw'], ['rustig', 'Rustig'], ['nieuw', 'Nieuw']].map(([k, n]) => `<button data-focus="${k}" aria-pressed="${S.focus.has(k)}">${n}</button>`).join('')}</div>`;
   shown = C.rank(net, C.descents(net, start, c), S.focus);
@@ -231,9 +232,9 @@ function liftSheet(i) {
   sheet(`<h1>${esc(l.nm)}</h1><p>${ST[s]}${S.own.v[l.nm] ? ' volgens jou' : S.files[0] ? `, stand van ${at(S.files[0].fetched_at)}` : ''}.</p><p class="mut">${S.net.nodes[l.s[0]][2]} naar ${S.net.nodes[l.s.at(-1)][2]} m, ongeveer ${Math.round(l.min)} min${l.cap ? `, ${l.cap} personen per uur` : ''}.</p>${q.level ? `<p>${q.level > 1 ? 'Grote kans' : 'Kans'} op een rij: ${esc(q.why.join(', '))}.</p>` : ''}<div class="rij"><button class="hoofd" data-lift="${i}">Ik zit in deze lift</button></div>${ownButtons(l.nm, s)}`, b => setOwn(b, l.nm));
 }
 function pisteSheet(i) {
-  const t = S.net.trails[i], s = S.st.trail[i], tab = sunTable(S.now.day), key = '#' + t.no + t.nm, same = S.net.trails.map((x, j) => j).filter(j => S.net.trails[j].no === t.no && S.net.trails[j].nm === t.nm), d = same.every(j => S.done.has(S.net.trails[j].id));
+  const t = S.net.trails[i], s = S.st.trail[i], tab = sunTable(S.now.day), key = C.runKey(t), same = S.net.trails.map((x, j) => j).filter(j => C.runKey(S.net.trails[j]) === key), d = same.every(j => S.done.has(S.net.trails[j].id));
   const tot = same.reduce((a, j) => a + S.net.trails[j].len, 0), sun = f => same.reduce((a, j) => a + tab.trails[j * N + f] / 200 * S.net.trails[j].len, 0) / tot;
-  sheet(`<div class="nrs">${badge(t)}</div><h1>${esc(t.nm || 'Piste')}</h1><p>${ST[s]}${S.own.v[key] ? ' volgens jou' : ''}. ${KL[t.d]}, ${km(tot)}.</p>${tab ? `<div class="strook" role="img" aria-label="Zon per half uur">${Array.from({ length: N }, (_, f) => `<i style="background:color-mix(in srgb,var(--zon) ${Math.round(sun(f) * 100)}%,var(--schaduw))"></i>`).join('')}</div><div class="as"><span>08:00</span><span>zon en schaduw</span><span>16:30</span></div>` : ''}<div class="rij"><button data-gedaan aria-pressed="${d}">${d ? 'Gedaan' : 'Zet op gedaan'}</button></div>${ownButtons(key, s)}`, b => { setOwn(b, key); b.querySelector('[data-gedaan]').onclick = () => { same.forEach(j => S.done[d ? 'delete' : 'add'](S.net.trails[j].id)); store.set('done', [...S.done]); closeSheet(); }; });
+  sheet(`<div class="nrs">${badge(t)}</div><h1>${esc(t.nm || 'Piste')}</h1><p>${ST[s]}${S.own.v[key] === s ? ' volgens jou' : ''}. ${KL[t.d]}, ${km(tot)}.</p>${tab ? `<div class="strook" role="img" aria-label="Zon per half uur">${Array.from({ length: N }, (_, f) => `<i style="background:color-mix(in srgb,var(--zon) ${Math.round(sun(f) * 100)}%,var(--schaduw))"></i>`).join('')}</div><div class="as"><span>08:00</span><span>zon en schaduw</span><span>16:30</span></div>` : ''}<div class="rij"><button data-gedaan aria-pressed="${d}">${d ? 'Gedaan' : 'Zet op gedaan'}</button></div>${ownButtons(key, s)}`, b => { setOwn(b, key); b.querySelector('[data-gedaan]').onclick = () => { same.forEach(j => S.done[d ? 'delete' : 'add'](S.net.trails[j].id)); store.set('done', [...S.done]); closeSheet(); }; });
 }
 
 // ---------- tab Meer ----------

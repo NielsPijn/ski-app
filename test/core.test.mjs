@@ -1,15 +1,16 @@
-// node test/core.test.mjs   Rekent met het echte netwerk en de echte liftstand van 25-12-2026 09:41.
+// node test/core.test.mjs   Rekent met het echte netwerk en de echte liftstand van 25-12-2026, 09:41 en 13:41.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import * as C from '../js/core.js';
 const J = p => JSON.parse(readFileSync(new URL(p, import.meta.url)));
-const net = C.makeNet(J('../data/net.json')), today = J('./liftstand.json');
+const net = C.makeNet(J('../data/net.json')), today = J('./liftstand.json'), midday = J('./liftstand-middag.json').files;
 const L = nm => { const i = net.lifts.findIndex(l => l.nm === nm); assert(i >= 0, nm); return i; };
 const all = { b: true, r: true, z: true }, home = net.base.Alpendorf;
 const ctx = (st, t, x = {}) => { const c = { st, allow: all, t, done: new Set(), sun: () => .5, weather: () => null, ...x }; c.neck = C.bottlenecks(net, c); c.late = C.latest(net, home, c); return c; };
 const openAll = { lift: net.lifts.map(() => 'open'), trail: net.trails.map(() => 'open') };
 const show = process.argv.includes('-v'), log = (...a) => show && console.log(...a);
 const line = o => `${o.steps.map(s => s.t === 'p' ? s.no + (s.no ? ' ' : '') + s.nm : s.t).join(' > ')} | ${(o.len / 1000).toFixed(1)} km ${o.drop} m ${o.min.toFixed(0)} min -> ${o.lifts.map(l => net.lifts[l.i].nm + '(' + l.level + ')').join('/')} | speling ${o.slack}`;
+const keys = [...new Set(net.trails.flatMap(t => t.k))].filter(k => !k.startsWith('lift:')), file = shut => ({ lifts: net.lifts.map(l => ({ name: l.k, status: 'open' })), slopes: keys.map(k => ({ name: k.split('#')[0], difficulty: k.split('#')[1], status: k === shut ? 'closed' : 'open' })) });
 const RULES_CLOSE = C.RULES.close; let n = 0; const test = (nm, f) => { f(); n++; log('ok', nm); };
 
 test('status: alle grote liften van Snow Space krijgen een echte status', () => {
@@ -27,6 +28,37 @@ test('liftstand vanochtend: Alpendorf is op ski\'s afgesneden, en de app weet wa
   assert(net.base.Wagrain.every(b => P.D[b] === Infinity));
   const g = net.lifts[L('Grafenbergbahn 2')].s.at(-1); assert(c.late[g] < 0); const b = C.blockers(net, g, home, c); log('blokkade:', b); assert(b.includes('Strassalmbahn'));
 });
+test('liftstand van 13:41: elke lift en bijna elke piste heeft een status', () => {
+  const st = C.readStatus(net, midday); assert(!st.lift.includes('unknown'), net.lifts.filter((l, i) => st.lift[i] === 'unknown').map(l => l.nm).join());
+  const km = net.trails.reduce((s, t, i) => s + (st.trail[i] === 'unknown' ? t.len : 0), 0) / 1000; log('km onbekend', km); assert(km < 5, km + ' km onbekend');
+  const have = new Set(midday.flatMap(f => f.slopes.map(s => s.name + '#' + s.difficulty))), miss = net.trails.flatMap(t => t.k).filter(k => k.startsWith('lift:') ? !net.lifts.some(l => l.k === k.slice(5)) : !have.has(k)); assert(!miss.length, [...new Set(miss)].join());
+});
+test('liftstand van 13:41: vanaf elke open lift is er een weg terug naar elk dorp', () => {
+  const st = C.readStatus(net, midday); for (const v of Object.keys(net.base)) { const late = C.latest(net, net.base[v], { st, allow: all }), no = net.lifts.filter((l, i) => st.lift[i] !== 'closed' && late[l.s.at(-1)] < 0).map(l => l.nm); assert.deepEqual(no, ['Rote 8er 1'], v); }   // daar is de tweede sectie dicht
+});
+test('één dichte piste blokkeert de terugweg alleen waar de pistekaart geen andere weg heeft', () => {
+  const only = ['17 Abfahrt Flying Mozart', '22 Grafenberg Abfahrt 1', '24 Hachau Abfahrt', '25 Spathkogel', '5a Zeitmessstrecke'], cut = new Set();
+  const lost = shut => { const st = C.readStatus(net, [file(shut)]); return Object.values(net.base).reduce((n, b) => { const late = C.latest(net, b, { st, allow: all }); return n + net.lifts.filter(l => late[l.s.at(-1)] < 0).length; }, 0); }, none = lost('');
+  for (const k of keys) if (lost(k) > none) cut.add(k.split('#')[0]);
+  assert.deepEqual([...cut].sort(), only.sort());
+});
+test('dichte piste op de terugweg wordt genoemd', () => {
+  const st = { ...openAll, trail: net.trails.map(t => t.k.length === 1 && t.k[0].startsWith('17 ') ? 'closed' : 'open') }, c = ctx(st, 600), top = net.lifts[L('Achterjet')].s.at(-1);
+  assert(c.late[top] < 0); assert.deepEqual(C.blockers(net, top, home, c), ['piste 17 Flying Mozart']);
+});
+test('status: twijfel blijft onbekend, andere moeilijkheid wordt herkend, eigen melding wint', () => {
+  const pair = net.trails.findIndex(t => t.eens), f = v => C.readStatus(net, [{ lifts: [], slopes: net.trails[pair].k.map((k, i) => ({ name: k.split('#')[0], difficulty: k.split('#')[1], status: v[i] })) }]).trail[pair];
+  assert.deepEqual([f(['open', 'open']), f(['closed', 'closed']), f(['open', 'closed'])], ['open', 'closed', 'unknown']);
+  const w = net.trails.findIndex(t => t.nm === 'Skiweg Rote 8er'); for (const d of ['easy', 'intermediate']) assert.equal(C.readStatus(net, [{ lifts: [], slopes: [{ name: '12 Skiweg Rote 8er', difficulty: d, status: 'closed' }] }]).trail[w], 'closed', d);
+  const p = net.trails.findIndex(t => t.k.join() === 'lift:Panorama Link'), own = C.readStatus(net, midday, { 'Panorama Link': 'closed' }); assert.equal(own.lift[L('Panorama Link')], 'closed'); assert.equal(own.trail[p], 'closed');
+});
+test('eigen melding geldt voor één piste en één kleur, niet voor gedeelde stukken', () => {
+  const key = (no, d) => C.runKey(net.trails.find(t => t.no === no && t.d === d)), top = net.lifts[L('Gernkogelbahn')].s.at(-1), late = own => ctx(C.readStatus(net, [file('')], own), 600).late[top];
+  assert.notEqual(key('36', 'b'), key('36', 'r')); for (const k of [key('36', 'b'), key('35', 'b'), key('35', 'r')]) { const st = C.readStatus(net, [file('')], { [k]: 'closed' }); assert(net.trails.some((t, i) => C.runKey(t) === k && st.trail[i] === 'closed'), k); assert(late({ [k]: 'closed' }) > 0, k); }
+  assert(late({ [key('36', 'b')]: 'closed', [key('36', 'r')]: 'closed' }) < 0);
+  const nameless = net.trails.filter(t => !t.no && !t.nm), st = C.readStatus(net, [file('')], { [C.runKey(nameless[0])]: 'closed' }); assert.equal(nameless.filter(t => st.trail[net.trails.indexOf(t)] === 'closed').length, 1);
+});
+test('begintijd: Alpendorf vanaf 8 januari om 08:00', () => { const g = L('Gondel Alpendorf'); assert.equal(C.hm(C.opens(net, g, '2026-12-27')), '08:30'); assert.equal(C.hm(C.opens(net, g, '2027-01-08')), '08:00'); assert.equal(C.hm(C.opens(net, L('Strassalmbahn'), '2027-01-08')), '09:00'); });
 test('terugweg: hoe verder weg, hoe eerder je weg moet', () => {
   const c = ctx(openAll, 600), v = b => Math.max(...net.base[b].map(i => c.late[i])); log('uiterste vertrek', Object.fromEntries(Object.keys(net.base).map(b => [b, C.hm(v(b))])));
   assert(v('Flachau') < v('Wagrain') && v('Wagrain') < RULES_CLOSE && v('Flachau') > 12 * 60 && v('Kleinarl') < v('Wagrain'));
