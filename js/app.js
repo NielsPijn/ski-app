@@ -200,12 +200,12 @@ function hutSheet(x) {
 }
 
 // ---------- tab Kaart ----------
-let map = null, relief = null, lines = [], liftL = [], hlL = null, me = null, frame = 4, follow = true; const pics = {};
+let map = null, ren = null, relief = null, lines = [], liftL = [], hlL = null, me = null, frame = 4, follow = true; const pics = {};
 const COL = { b: '#1c66c9', r: '#d3122a', z: '#111' };
 function initMap() {
   map = L.map('map', { zoomControl: true, attributionControl: false, preferCanvas: true, minZoom: 11, maxZoom: 17 }); { const n = S.net.nodes[S.loc ? C.startOf(S.net, S.loc) : home()[0]]; map.setView([n[0], n[1]], 13); } map.setMaxBounds(L.latLngBounds(BOUNDS).pad(.15));
   const z = () => { const k = map.getZoom(), c = $('map').classList; c.toggle('z13', k >= 13); c.toggle('z14', k >= 14); }; map.on('zoomend', z); z();
-  const ren = L.canvas({ tolerance: 12 }), best = {};
+  ren = L.canvas({ tolerance: 12 }); const best = {};                                    // alles op één tekenlaag: een tweede laag erbovenop vangt alle tikken af
   S.net.trails.forEach((t, i) => { lines[i] = L.polyline(t.g, { renderer: ren, color: COL[t.d], weight: 4 }).on('click', () => pisteSheet(i)).addTo(map); const k = t.no + t.d; if (t.no && (!best[k] || best[k].len < t.len)) best[k] = t; });
   S.net.lifts.forEach((l, i) => { liftL[i] = L.polyline(l.g, { renderer: ren, weight: 3 }).on('click', () => liftSheet(i)).addTo(map); });
   for (const t of Object.values(best)) L.marker(t.g[t.g.length >> 1], { interactive: false, icon: L.divIcon({ className: 'lab p', html: `<span style="background:${COL[t.d]}">${esc(t.no)}</span>` }) }).addTo(map);
@@ -217,8 +217,8 @@ async function renderMap() {
   S.net.trails.forEach((t, i) => { const x = S.st.trail[i] === 'closed'; lines[i].setStyle({ color: x ? '#7b8794' : COL[t.d], dashArray: x ? '3 7' : null, opacity: x ? .8 : 1 }); });
   S.net.lifts.forEach((l, i) => { const s = S.st.lift[i]; liftL[i].setStyle({ color: s === 'closed' ? '#b00d20' : s === 'open' ? '#111' : '#69707a', dashArray: s === 'open' ? null : '6 7' }); l.lab.getElement()?.classList.toggle('dicht', s === 'closed'); });
   if (hlL) hlL.remove(), hlL = null;
-  if (S.hl) { const g = S.hl.map(e => e.t === 'p' ? S.net.trails[e.i].g : e.t === 'l' ? S.net.lifts[e.i].g : null).filter(Boolean); if (g.length) { hlL = L.featureGroup([L.polyline(g, { color: '#111', weight: 13, opacity: .85 }), L.polyline(g, { color: '#ffc72c', weight: 8 })]).addTo(map); map.fitBounds(hlL.getBounds().pad(.15), { maxZoom: 15 }); S.hl = null; } }
-  const p = S.fixes.at(-1); if (p) { me ??= L.circleMarker([p.lat, p.lon], { radius: 10, color: '#fff', weight: 3, fillColor: '#0a7d3b', fillOpacity: 1 }).addTo(map); me.setLatLng([p.lat, p.lon]).bringToFront(); }
+  if (S.hl) { const g = S.hl.map(e => e.t === 'p' ? S.net.trails[e.i].g : e.t === 'l' ? S.net.lifts[e.i].g : null).filter(Boolean); if (g.length) { hlL = L.featureGroup([L.polyline(g, { renderer: ren, interactive: false, color: '#111', weight: 13, opacity: .85 }), L.polyline(g, { renderer: ren, interactive: false, color: '#ffc72c', weight: 8 })]).addTo(map); map.fitBounds(hlL.getBounds().pad(.15), { maxZoom: 15 }); S.hl = null; } }
+  const p = S.fixes.at(-1); if (p) { me ??= L.circleMarker([p.lat, p.lon], { renderer: ren, interactive: false, radius: 10, color: '#fff', weight: 3, fillColor: '#0a7d3b', fillOpacity: 1 }).addTo(map); me.setLatLng([p.lat, p.lon]).bringToFront(); }
   if (follow) { frame = Math.round(frameAt(S.now.min)); $('uur').value = frame; } $('klok').textContent = hm(480 + frame * 30);
   await needTerrain(); if (!S.terrain.dem || S.tab !== 'kaart') return;
   const k = S.now.day + frame; pics[k] ??= S.terrain.paint(S.now.day, frame);

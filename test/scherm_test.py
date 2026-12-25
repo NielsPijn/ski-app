@@ -65,6 +65,11 @@ with sync_playwright() as p:
     w = World(); w.status = allopen; pg = page(w, '2026-12-28T11:00:00%2B01:00', geolocation=at(.3), permissions=['geolocation']); done(pg); pg.click('[data-gps]'); pg.wait_for_timeout(800); print(pg.locator('#nu h1').inner_text(), '|', pg.locator('#nu .kop').inner_text().replace('\n', ' / ')); pg.context.set_geolocation(at(.36)); pg.wait_for_timeout(1200)
     ok(pg.locator('#nu h1').inner_text() == 'Buchaubahn' and 'Herkend met gps' in pg.locator('#nu').inner_text(), 'gps herkent de Buchaubahn')
     pg.reload(); pg.wait_for_function("window.__pw.gps === 'aan'", timeout=15000); ok(pg.locator('#nu h1').inner_text() == 'Buchaubahn', 'na herstart gaat gps vanzelf weer aan')
+    pg.click('nav [data-tab=kaart]'); pg.wait_for_timeout(1200); ok(pg.locator('#map canvas').count() == 1, 'gps-stip op dezelfde tekenlaag, dus pistes en liften blijven aan te tikken'); k = pg.locator('#map').bounding_box(); n = 0
+    for x in range(40, 380, 30):
+        for y in range(80, int(k['height']) - 40, 60):
+            if not n: pg.mouse.click(k['x'] + x, k['y'] + y); n += pg.locator('#blad[open]').count()
+    ok(n == 1, 'tik op de kaart opent een piste of lift, ook met gps aan')
     # 5. zonder bronnen
     w = World(); w.offline = True; pg = page(w, '2026-12-28T11:00:00%2B01:00'); pg.wait_for_timeout(1500); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); t = pg.locator('#nu').inner_text(); shot(pg, '12-offline'); ok('ik weet niet wat open is' in t and pg.locator('.kaartje').count() >= 1, 'zonder bronnen eerlijk en bruikbaar'); ok(not pg.errors, f'geen fouten {pg.errors}')
     # 6. 's avonds
