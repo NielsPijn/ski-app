@@ -1,7 +1,7 @@
 // node test/core.test.mjs   Rekent met het echte netwerk en de echte liftstand van 25-12-2026, 09:41 en 13:41.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import * as C from '../js/core.js'; import { APP, now, want } from '../tools/versie.mjs'; import { existsSync } from 'node:fs';
+import * as C from '../js/core.js'; import { APP, now, want } from '../tools/versie.mjs'; import { existsSync } from 'node:fs'; import * as G from '../js/gpx.js'; import { skiDay, toGpx, trace } from './skidag.mjs';
 const J = p => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const net = C.makeNet(J('../data/net.json')), today = J('./liftstand.json'), midday = J('./liftstand-middag.json').files;
 const L = nm => { const i = net.lifts.findIndex(l => l.nm === nm); assert(i >= 0, nm); return i; };
@@ -101,6 +101,26 @@ test('geschiedenis: op hoeveel dagen stond een lift dicht', () => {
   const h = C.closedDays([J('./liftgeschiedenis.json')], '2026-12-25T15:00'), of = nm => h[net.lifts[L(nm)].k]; log(Object.entries(h).filter(([, v]) => v[0]));
   assert.deepEqual(['Hirschkogelbahn', 'Sonntagskogelbahn 3', 'Strassalmbahn', 'G-Link', 'Achterjet', 'Kogelalmbahn', 'Topliner'].map(of), [[2, 21], [2, 21], [1, 21], [1, 21], [0, 21], [0, 20], [2, 10]]);
   assert.deepEqual(C.closedDays([J('./liftgeschiedenis.json')], '2026-12-25T08:30')[net.lifts[L('Strassalmbahn')].k], [0, 20], 'om 08:30 is er vandaag nog niet gekeken'); assert.equal(of('Stegbachlift'), undefined, 'nog nooit open: niets over te zeggen');
+});
+test('GPX: gemeten wachttijden kloppen met de echte, bij elk soort spoor', () => {
+  const edge = (d, j) => [-3, -2, -1, 1, 2, 3].some(k => d[j + k] && d[j + k].doing !== d[j].doing), from = ['Gondel Alpendorf', 'Buchaubahn', 'Rote 8er 1', 'Achterjet', 'Champion Shuttle'];
+  const how = { 'elke seconde': () => true, 'elke 10 seconden': (x, j) => j % 10 === 0, 'autopauze': (x, j, d) => x.doing !== 'wacht' || edge(d, j), 'veel ruis': () => true };
+  for (const [nm, keep] of Object.entries(how)) { let n = 0, worst = 0; for (const [s, first] of from.entries()) {
+    const day = skiDay(net, s + 1, { first, noise: nm === 'veel ruis' ? 10 : 4 }), r = G.waits(net, G.readGpx(toGpx(day.pts.filter(keep)))); n += day.truth.length;
+    assert.deepEqual(r.waits.map(w => w.l), day.truth.map(w => w.l), nm); assert.equal(r.rides, day.truth.length); r.waits.forEach((w, j) => { worst = Math.max(worst, Math.abs(w.m - day.truth[j].m)); });
+  } log(nm, n, 'ritten, grootste verschil', worst.toFixed(1), 'min'); assert(n > 20 && worst <= .5, `${nm}: ${worst}`); }
+});
+test('GPX: wat niet te zien is, telt niet mee', () => {
+  const l = nm => net.lifts[L(nm)], up = nm => [l(nm).g, l(nm).min * 60, 'lift'], stay = (p, s) => [[p], s, 'wacht'], come = p => [[[p[0] + .004, p[1]], p], 60, 'ski'], m = (...parts) => G.waits(net, trace(parts)), A = l('Achterjet').g[0], F = l('Flying Mozart 1'), top = stay(l('Achterjet').g.at(-1), 60);
+  assert.deepEqual(m(come(A), stay(A, 300), up('Achterjet'), top).waits.map(w => [w.l, Math.round(w.m)]), [['Achterjet', 5]]);
+  assert.deepEqual(m(come(A), stay(A, 1500), up('Achterjet'), top), { rides: 1, waits: [] }, 'langer dan 20 minuten is een pauze');
+  assert.deepEqual(m(stay(A, 300), up('Achterjet'), top), { rides: 1, waits: [] }, 'spoor begint pas in de rij');
+  assert.deepEqual(m(come(A), stay(A, 300), come(A), stay([47.1, 13.6], 60)), { rides: 0, waits: [] }, 'wel gestaan, niet omhoog gegaan');
+  const day = skiDay(net, 1), gap = day.pts.filter(q => !day.truth.some(w => Math.abs(q.t - w.t) < 6e4)); assert.deepEqual(G.waits(net, gap).waits, [], 'geen gps rond de aankomst');
+  assert.deepEqual(m(come(F.g[0]), stay(F.g[0], 240), up('Flying Mozart 1'), stay(F.g.at(-1), 40), up('Flying Mozart 2'), stay(l('Flying Mozart 2').g.at(-1), 60)).waits.map(w => w.l), ['Flying Mozart 1'], 'blijven zitten in het middenstation');
+  const G1 = [...l('G-Link').g].reverse(); assert.deepEqual(m(come(G1[0]), stay(G1[0], 180), [G1, l('G-Link').min * 60, 'lift'], stay(G1.at(-1), 60)).waits.map(w => [w.l, Math.round(w.m)]), [['G-Link', 3]], 'de G-Link ook andersom');
+  assert.deepEqual(G.readGpx('<gpx><trkpt lat="47.3" lon="13.2"><ele>900</ele></trkpt></gpx>'), []); assert.deepEqual(G.waits(net, []), { rides: 0, waits: [] }); assert.deepEqual(G.middle([9, 1, 4]), { n: 3, mid: 4, lo: 1, hi: 9 });
+  assert.equal(G.readGpx("<x:trkpt lon='13.2' lat='47.3'><x:time>2026-12-27T09:00:00+01:00</x:time></x:trkpt>")[0].t, Date.parse('2026-12-27T08:00:00Z'), 'andere schrijfwijze');
 });
 test('offline: alles staat in sw.js en de versie hoort bij de inhoud', () => {
   const at = p => new URL('../' + p, import.meta.url), html = readFileSync(at('index.html'), 'utf8'), used = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map(m => m[1]), mods = ['js/app.js', 'js/core.js', 'js/terrain.js'].flatMap(f => [...readFileSync(at(f), 'utf8').matchAll(/from '\.\/(.+?)'/g)].map(m => 'js/' + m[1]));

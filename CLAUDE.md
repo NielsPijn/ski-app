@@ -13,6 +13,7 @@ Statische web-app (HTML, CSS, ES-modules, geen buildstap), gemaakt voor de iPhon
 ## Opbouw
 - `js/core.js`: netwerk, status, afdalingen, terugweg, knelpunten, lunch, gps. Zuivere functies, draait ook in Node. Aannames staan in `RULES`.
 - `js/terrain.js`: hoogtemodel, zonnestand, schaduw en reliëfkaart.
+- `js/gpx.js`: meet wachttijden per lift uit een GPX-bestand van een skidag. Zuivere functies, aannames in `WAIT`.
 - `js/app.js`: scherm, gegevens ophalen, opslag in localStorage (sleutels beginnen met `pw-`).
 - `tools/build_data.py`: maakt `data/net.json`. Hier staat ook de vertaling van oude OSM-nummers naar de officiële pistenummers en LiftRadar-namen, en wat we van hutten weten (met bron).
 - `sw.js`: offline. De app komt altijd uit het geheugen van de telefoon, in één versie tegelijk. Nieuw bestand toegevoegd? Zet het in `APP`.
@@ -33,4 +34,4 @@ Statische web-app (HTML, CSS, ES-modules, geen buildstap), gemaakt voor de iPhon
 - Oefenweides en een paar verbindingen (4 km samen) hebben geen status bij LiftRadar en blijven "onbekend". `4a/23a Piste Grafenberg Schlepplift` en `Umfahrung Hahnbaumalm` staan wel bij LiftRadar, maar hebben geen lijn op de kaart.
 - **Zon**: bomen en gebouwen tellen niet mee. Vergeleken met een ander hoogtemodel is 96% van de uren gelijk, met een webcambeeld 86%.
 - Reistijden rekenen met gemiddeld 4,5 m/s op de piste en 2 minuten per lift. Nog niet geijkt op echte afdalingen.
-- Idee: wachttijden echt meten uit gps-sporen (GPX) van een dag skiën.
+- **Wachttijden uit GPX** zijn alleen getest met nagemaakte sporen (`test/skidag.mjs`), daar zit de meting er hooguit een halve minuut naast. Nog niet met een echt spoor van een skidag. Een stop binnen 100 m van het dalstation, korter dan 20 minuten, telt als wachten tot je de meting wist.

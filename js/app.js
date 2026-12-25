@@ -1,6 +1,7 @@
 // Scherm en gegevens. De rekenregels staan in core.js, zon en schaduw in terrain.js.
 import * as C from './core.js';
 import { Terrain, N, frameAt, BOUNDS } from './terrain.js';
+import * as G from './gpx.js';
 
 const $ = id => document.getElementById(id), { hm } = C;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
@@ -12,7 +13,7 @@ const km = m => (m / 1000).toFixed(1).replace('.', ',') + ' km';
 const S = {
   net: null, st: null, files: [], stAt: null, wx: null, wxAt: null, sun: {}, terrain: new Terrain(), load: '', loc: null, near: [], fixes: [], gps: 'uit',
   focus: new Set(store.get('focus', [])), allow: store.get('allow', { b: true, r: true, z: true }), base: store.get('base', 'Alpendorf'), done: new Set(store.get('done', [])),
-  own: store.get('own', {}), svc: store.get('svc', {}), lunch: new Set(store.get('lunch', [])), run: null, tab: 'nu', more: false, hl: null, err: {}, hist: {},
+  own: store.get('own', {}), svc: store.get('svc', {}), lunch: new Set(store.get('lunch', [])), wacht: store.get('wacht', []), run: null, tab: 'nu', more: false, hl: null, err: {}, hist: {},
 };
 
 // ---------- tijd ----------
@@ -91,10 +92,13 @@ function sheet(html, on) { $('bladin').innerHTML = html + '<div class="rij"><but
 const closeSheet = () => $('blad').open && $('blad').close();
 $('blad').addEventListener('click', e => { if (e.target === $('blad') || e.target.closest('[data-dicht]')) closeSheet(); });
 
+// Zelf gemeten wachttijd bij een lift, uit GPX-bestanden. Geen meting: dan ook geen minuten.
+const waited = i => { const a = S.wacht.filter(w => w.l === S.net.lifts[i].nm).map(w => w.m); return a.length ? G.middle(a) : null; };
+const minuten = m => m < .5 ? 'minder dan 1 min' : Math.round(m) + ' min', metingen = n => `${n} meting${n === 1 ? '' : 'en'}`;
 function queueLine(o) {
-  const l = o.lifts[0], nm = esc(S.net.lifts[l.i].nm);
-  if (!l.level) return S.focus.has('rustig') ? `<li>Rij: geen knelpunt bekend bij ${nm}</li>` : '';
-  return `<li class="rij2">${l.level > 1 ? 'Grote kans' : 'Kans'} op een rij bij ${nm}: ${esc(l.why.join(', '))}</li>`;
+  const l = o.lifts[0], nm = esc(S.net.lifts[l.i].nm), w = waited(l.i), m = w && `${minuten(w.mid)} (${metingen(w.n)})`;
+  if (!l.level) return m && (w.mid >= 5 || S.focus.has('rustig')) ? `<li${w.mid >= 5 ? ' class="rij2"' : ''}>Gemeten wachttijd bij ${nm}: ${m}</li>` : S.focus.has('rustig') ? `<li>Rij: geen knelpunt bekend bij ${nm}</li>` : '';
+  return `<li class="rij2">${l.level > 1 ? 'Grote kans' : 'Kans'} op een rij bij ${nm}: ${esc(l.why.join(', '))}${m ? `. Gemeten: ${m}` : ''}</li>`;
 }
 function facts(o, stuck, hurry) {
   const r = [];
@@ -261,13 +265,29 @@ const ST = { open: 'Open', closed: 'Dicht', unknown: 'Onbekend of hij open is' }
 function ownButtons(key, cur) { return `<div class="rij"><button data-own="${cur === 'closed' ? 'open' : 'closed'}">Klopt niet: hij is ${cur === 'closed' ? 'open' : 'dicht'}</button></div>`; }
 function setOwn(b, key) { b.querySelector('[data-own]').onclick = e => { S.own.v[key] = e.target.dataset.own; store.set('own', S.own); recompute(); closeSheet(); render(); }; }
 function liftSheet(i) {
-  const l = S.net.lifts[i], s = S.st.lift[i], q = C.queue(S.net, i, ctx(), S.now.min);
-  sheet(`<h1>${esc(l.nm)}</h1><p>${ST[s]}${S.own.v[l.nm] ? ' volgens jou' : S.files[0] ? `, stand van ${at(S.files[0].fetched_at)}` : ''}.</p><p class="mut">${S.net.nodes[l.s[0]][2]} naar ${S.net.nodes[l.s.at(-1)][2]} m, ongeveer ${Math.round(l.min)} min${l.cap ? `, ${l.cap} personen per uur` : ''}.</p>${q.level ? `<p>${q.level > 1 ? 'Grote kans' : 'Kans'} op een rij: ${esc(q.why.join(', '))}.</p>` : ''}<div class="rij"><button class="hoofd" data-lift="${i}">Ik zit in deze lift</button></div>${ownButtons(l.nm, s)}`, b => setOwn(b, l.nm));
+  const l = S.net.lifts[i], s = S.st.lift[i], q = C.queue(S.net, i, ctx(), S.now.min), w = waited(i);
+  sheet(`<h1>${esc(l.nm)}</h1><p>${ST[s]}${S.own.v[l.nm] ? ' volgens jou' : S.files[0] ? `, stand van ${at(S.files[0].fetched_at)}` : ''}.</p><p class="mut">${S.net.nodes[l.s[0]][2]} naar ${S.net.nodes[l.s.at(-1)][2]} m, ongeveer ${Math.round(l.min)} min${l.cap ? `, ${l.cap} personen per uur` : ''}.</p>${q.level ? `<p>${q.level > 1 ? 'Grote kans' : 'Kans'} op een rij: ${esc(q.why.join(', '))}.</p>` : ''}${w ? `<p>Gemeten wachttijd: ${w.n > 1 ? 'meestal rond ' : ''}${minuten(w.mid)}${w.n > 1 ? `, van ${Math.round(w.lo)} tot ${Math.round(w.hi)}` : ''} (${metingen(w.n)}).</p>` : ''}<div class="rij"><button class="hoofd" data-lift="${i}">Ik zit in deze lift</button></div>${ownButtons(l.nm, s)}`, b => setOwn(b, l.nm));
 }
 function pisteSheet(i) {
   const t = S.net.trails[i], s = S.st.trail[i], tab = sunTable(S.now.day), key = C.runKey(t), same = S.net.trails.map((x, j) => j).filter(j => C.runKey(S.net.trails[j]) === key), d = same.every(j => S.done.has(S.net.trails[j].id));
   const tot = same.reduce((a, j) => a + S.net.trails[j].len, 0), sun = f => same.reduce((a, j) => a + tab.trails[j * N + f] / 200 * S.net.trails[j].len, 0) / tot;
   sheet(`<div class="nrs">${badge(t)}</div><h1>${esc(t.nm || 'Piste')}</h1><p>${ST[s]}${S.own.v[key] === s ? ' volgens jou' : ''}. ${KL[t.d]}, ${km(tot)}.</p>${tab ? `<div class="strook" role="img" aria-label="Zon per half uur">${Array.from({ length: N }, (_, f) => `<i style="background:color-mix(in srgb,var(--zon) ${Math.round(sun(f) * 100)}%,var(--schaduw))"></i>`).join('')}</div><div class="as"><span>08:00</span><span>zon en schaduw</span><span>16:30</span></div>` : ''}<div class="rij"><button data-gedaan aria-pressed="${d}">${d ? 'Gedaan' : 'Zet op gedaan'}</button></div>${ownButtons(key, s)}`, b => { setOwn(b, key); b.querySelector('[data-gedaan]').onclick = () => { same.forEach(j => S.done[d ? 'delete' : 'add'](S.net.trails[j].id)); store.set('done', [...S.done]); closeSheet(); }; });
+}
+
+// ---------- wachttijden uit een GPX-bestand ----------
+async function readFiles(files) {
+  let pts = 0, rides = 0, got = 0, twice = 0;
+  for (const f of files) {
+    const p = G.readGpx(await f.text()), r = G.waits(S.net, p), add = r.waits.filter(w => !S.wacht.some(x => x.l === w.l && Math.abs(x.t - w.t) < 9e4));     // dezelfde dag nog een keer telt niet dubbel
+    pts += p.length; rides += r.rides; got += r.waits.length; twice += r.waits.length - add.length; S.wacht.push(...add);
+  }
+  S.wacht.sort((a, b) => b.t - a.t); store.set('wacht', S.wacht); const less = rides - got;
+  waitSheet(!pts ? 'Hier staat geen spoor met tijden in. Kies een GPX-bestand van een opgenomen skidag.' : !rides ? 'Geen liftrit in dit gebied gevonden.' : `${rides} ${rides === 1 ? 'liftrit' : 'liftritten'} gevonden, ${metingen(got)}.${less ? ` ${less === 1 ? 'Eén rit telt' : `${less} ritten tellen`} niet mee: aankomst niet te zien, of langer dan ${G.WAIT.max} min stil.` : ''}${twice ? ' Wat er al in stond, telt niet dubbel.' : ''}`);
+  if (S.tab === 'meer') renderMeer();
+}
+function waitSheet(msg = '') {
+  const day = t => new Date(t).toLocaleString('nl-NL', { timeZone: 'Europe/Vienna', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  sheet(`<h1>Gemeten wachttijden</h1>${msg ? `<p>${msg}</p>` : ''}${S.wacht.length ? `<p class="mut">Stond je stil voor koffie in plaats van in de rij? Tik die meting aan om hem te wissen.</p><div class="lijst">${S.wacht.map((w, j) => `<button data-weg="${j}">${esc(w.l)}<span>${day(w.t)}, ${minuten(w.m)}</span></button>`).join('')}</div>` : ''}`);
 }
 
 // ---------- tab Meer ----------
@@ -279,10 +299,11 @@ function renderMeer() {
     <h3>Slaapplek</h3><p class="mut">Hier wil je aan het eind van de dag terug zijn.</p><select id="basis" aria-label="Slaapplek">${Object.keys(S.net.base).map(b => `<option${b === S.base ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>
     <h3>Welke pistes wil je?</h3><div class="rij">${Object.entries(KL).map(([k, n]) => `<button data-kl="${k}" aria-pressed="${S.allow[k] !== false}">${n[0].toUpperCase() + n.slice(1)}</button>`).join('')}</div>
     <h3>Gedaan</h3><p>${km(dn)} van ${km(tot)} aan verschillende pistes.</p><div class="rij"><button data-wis>Wis gedane pistes</button></div>
+    <h3>Wachttijden meten</h3><p class="mut">Heb je een skidag opgenomen met een horloge of app? Kies het GPX-bestand, dan meet de app hoe lang je bij elke lift stond. Het bestand blijft op je telefoon.</p><div class="rij"><button data-gpx>Kies GPX-bestand</button>${S.wacht.length ? `<button data-metingen>Bekijk ${metingen(S.wacht.length)}</button>` : ''}</div>
     <h3>Delen</h3><p class="mut">Open de link in Safari, tik op Deel en kies Zet op beginscherm. Dan werkt hij als app, ook zonder bereik.</p><div class="rij"><button data-deel>Deel deze app</button></div>
     <h3>Hoe rekent de app?</h3>
     <p><b>Open of dicht</b> komt van LiftRadar, dat rond 08:20, 09:40 en 13:40 de gegevens van het skigebied leest. De app haalt ze hooguit één keer per uur op, zo vraagt LiftRadar het. Er kan dus iets veranderd zijn: de borden gaan voor.</p>
-    <p><b>Rijen</b> zijn niet gemeten. De app zegt alleen waar een rij aannemelijk is en waarom. Hij noemt nooit wachttijden.</p>
+    <p><b>Rijen</b> zijn een inschatting: de app zegt waar een rij aannemelijk is en waarom. Minuten noemt hij alleen bij liften waar je zelf hebt gemeten.</p>
     <p><b>Zon</b> volgt uit de zonnestand en een hoogtemodel. Bomen en gebouwen tellen niet mee.</p>
     <p><b>Sneeuw</b> is een schatting uit temperatuur, neerslag, bewolking en zon.</p>
     <p><b>Goed eten</b> bij een hut betekent: 85 punten of meer in de Falstaff Hüttenguide 2025, of Genusspartner van Ski amadé. Tik een hut aan voor de bronnen.</p>
@@ -330,11 +351,15 @@ document.addEventListener('click', e => {
   else if ('hutten' in d) { S.alleHutten = !S.alleHutten; renderLunch(); }
   else if (d.kl) { S.allow[d.kl] = S.allow[d.kl] === false; if (!Object.values(S.allow).some(Boolean)) S.allow[d.kl] = true; store.set('allow', S.allow); recompute(); renderMeer(); }
   else if ('wis' in d) { if (d.zeker) { S.done.clear(); store.set('done', []); renderMeer(); } else { d.zeker = 1; b.textContent = 'Zeker weten? Tik nog een keer'; } }
+  else if ('gpx' in d) $('gpx').click();
+  else if ('metingen' in d) waitSheet();
+  else if (d.weg) { if (d.zeker) { S.wacht.splice(+d.weg, 1); store.set('wacht', S.wacht); const y = $('blad').scrollTop; waitSheet(); $('blad').scrollTop = y; if (S.tab === 'meer') renderMeer(); } else { d.zeker = 1; b.lastChild.textContent = 'Wissen? Tik nog een keer'; } }
   else if ('ververs' in d) { b.textContent = 'Bezig…'; refresh(true); }
   else if ('deel' in d) { const u = location.origin + location.pathname; (navigator.share ? navigator.share({ title: 'Pistewijs', url: u }) : navigator.clipboard.writeText(u).then(() => b.textContent = 'Link gekopieerd')).catch(() => {}); }
   keep();
 });
 document.addEventListener('change', e => { if (e.target.id === 'basis') { S.base = e.target.value; store.set('base', S.base); recompute(); renderMeer(); } });
+$('gpx').addEventListener('change', async e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) await readFiles(f); });
 let raf = 0; $('uur').addEventListener('input', e => { frame = +e.target.value; follow = false; $('klok').textContent = hm(480 + frame * 30); cancelAnimationFrame(raf); raf = requestAnimationFrame(renderMap); });
 $('nuknop').addEventListener('click', () => { follow = true; renderMap(); });
 
@@ -352,7 +377,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { const d = S.now.day; refresh(); if (watch != null) startGps(); render(); if (S.now.day !== d && !sunTable(S.now.day)) needTerrain().then(render); } });
   setInterval(() => { if (!document.hidden && !$('blad').open && S.tab !== 'kaart') render(); }, 6e4);
 }
-window.__pw = S;                                                                      // voor de schermtest
+window.__pw = S; window.__lift = liftSheet;                                           // voor de schermtest
 // Een nieuwe versie neemt het pas over als deze pagina helemaal geladen is. De volgende keer dat je opent, start dan de nieuwe.
 async function offline() {
   if (!('serviceWorker' in navigator) || param.has('test')) return;

@@ -40,6 +40,7 @@ allopen = json.loads(json.dumps(status)); [x.__setitem__('status', 'open') for x
 def shot(pg, n):
     if SHOTS: pg.screenshot(path=str(SHOTS / f'{n}.png'), full_page=False)
 def ok(c, m): assert c, m; print('ok ', m)
+DAG = "import { readFileSync } from 'node:fs'; const { skiDay, toGpx } = await import('./test/skidag.mjs'), { makeNet } = await import('./js/core.js'), d = skiDay(makeNet(JSON.parse(readFileSync('data/net.json'))), 1); console.log(JSON.stringify({ gpx: toGpx(d.pts), truth: d.truth }))"
 with sync_playwright() as p:
     b = getattr(p, os.environ.get('BROWSER', 'chromium')).launch(**({'executable_path': os.environ['CHROME']} if os.environ.get('CHROME') else {}))
     def page(world, nu, scheme='light', **k):
@@ -56,7 +57,17 @@ with sync_playwright() as p:
     pg.click('nav [data-tab=lunch]'); shot(pg, '4-lunch'); ok(pg.locator('.hut').count() == 3, 'drie hutten'); pg.click('[data-hutten]'); ok(pg.locator('.hut').count() > 4, 'de rest achter een knop'); print(pg.locator('#lunch').inner_text()[:700]); shot(pg, '4-lunch-alle')
     pg.locator('.hut').first.click(); shot(pg, '5-hut'); h = pg.locator('#blad h1').inner_text(); t = pg.locator('#blad').inner_text(); ok('Bron:' in t and 'december 2026' in t, 'hut met bron en datum'); ok(pg.evaluate('document.activeElement.id') == 'bladin', 'geen knop die al gekozen lijkt'); pg.click('#blad [data-toon]'); pg.wait_for_timeout(1500); pg.locator('#map').click(); ok(pg.locator('#blad[open] h1').inner_text(timeout=5000) == h, f'hut op de kaart is aan te tikken, ook met de route in beeld: {h}'); pg.click('[data-dicht]')
     pg.click('nav [data-tab=kaart]'); pg.wait_for_timeout(2500); shot(pg, '6-kaart'); pg.click('nav [data-tab=nu]'); pg.locator('[data-kaart]').first.click(); pg.wait_for_timeout(1500); shot(pg, '7-route')
-    pg.click('nav [data-tab=meer]'); shot(pg, '8-meer'); ok(pg.evaluate('document.documentElement.scrollWidth') <= 390, 'Meer past'); ok(not pg.errors, f'geen fouten {pg.errors}')
+    pg.click('nav [data-tab=meer]'); shot(pg, '8-meer'); ok(pg.evaluate('document.documentElement.scrollWidth') <= 390, 'Meer past')
+    # 1b. wachttijden uit een GPX-bestand: eerst nergens minuten, daarna met het aantal metingen
+    lift = lambda nm: pg.evaluate("nm => { const S = window.__pw, i = S.net.lifts.findIndex(l => l.nm === nm); window.__lift(i); return document.getElementById('blad').innerText; }", nm)
+    dag = json.loads(subprocess.run(['node', '--input-type=module', '-e', DAG], cwd=ROOT, capture_output=True, check=True).stdout); bestand = {'name': 'skidag.gpx', 'mimeType': 'application/gpx+xml', 'buffer': dag['gpx'].encode()}; nm = dag['truth'][0]['l']; mine = sorted(x['m'] for x in dag['truth'] if x['l'] == nm)
+    ok('wachttijd' not in lift(nm), 'zonder meting geen wachttijd'); pg.click('#blad [data-dicht]')
+    with pg.expect_file_chooser() as fc: pg.click('[data-gpx]')
+    fc.value.set_files(bestand); pg.wait_for_selector('#blad [data-weg]'); shot(pg, '14-metingen'); print(pg.locator('#blad').inner_text()[:420]); ok(pg.locator('#blad [data-weg]').count() == len(dag['truth']), 'elke liftrit in het bestand levert een meting op')
+    pg.click('#blad [data-dicht]'); pg.set_input_files('#gpx', bestand); pg.wait_for_selector('#blad >> text=telt niet dubbel'); ok(pg.locator('#blad [data-weg]').count() == len(dag['truth']), 'hetzelfde bestand telt niet dubbel'); pg.click('#blad [data-dicht]')
+    t = lift(nm); shot(pg, '15-lift'); print(t[:260]); ok(f'({len(mine)} metingen)' in t and 'Gemeten wachttijd: meestal rond' in t, 'lift toont de gemeten wachttijd met het aantal metingen'); pg.click('#blad [data-dicht]')
+    pg.click('[data-metingen]'); k = pg.locator('#blad [data-weg]').first; k.click(); ok('nog een keer' in k.inner_text(), 'wissen vraagt eerst'); k.click(); ok(pg.locator('#blad [data-weg]').count() == len(dag['truth']) - 1, 'meting gewist'); pg.click('#blad [data-dicht]')
+    pg.set_input_files('#gpx', {'name': 'foto.jpg', 'mimeType': 'image/jpeg', 'buffer': bytes(range(256))}); pg.wait_for_selector('#blad >> text=geen spoor met tijden'); ok(True, 'verkeerd bestand: duidelijke uitleg'); pg.click('#blad [data-dicht]'); shot(pg, '16-meer-metingen'); ok(not pg.errors, f'geen fouten {pg.errors}')
     # 2. liftstand van 25 december, in Wagrain: terugweg geblokkeerd
     w = World(); pg = page(w, '2026-12-28T10:30:00%2B01:00', 'dark'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Grafenbergbahn 2'); t = pg.locator('#nu').inner_text(); shot(pg, '9-dicht'); ok('niet terug in Alpendorf' in t and 'Strassalmbahn is dicht' in t, 'waarschuwt als de terugweg dicht is')
     ok('Hirschkogelbahn' not in t, 'dichte lift niet als doel')
