@@ -61,15 +61,18 @@ export class Terrain {
     net.huts.forEach((h, i) => { const [x, y] = xy([h.lat, h.lon]); S.forEach((s, f) => { huts[i * N + f] = this.blocked(x, y, s, 3) ? 0 : 1; }); });
     return { trails, huts };
   }
-  paint(day, f) {                             // reliëfkaart met zon (warm wit) en schaduw (blauw)
-    const s = sunPos(when(day, f)), c = document.createElement('canvas'); c.width = bx1 - bx0; c.height = by1 - by0;
-    const g = c.getContext('2d'), im = g.createImageData(c.width, c.height), D = im.data; let i = 0;
-    for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++, i += 4) {
-      const n = this.normal(x, y), v = facing(n, s), amb = .74 + .26 * (n[0] * -.5 + n[1] * .5 + n[2] * .7);
-      if (v > 0 && !this.blocked(x, y, s)) { const k = .82 + .18 * Math.min(1, v * 1.7); D[i] = 255 * k; D[i + 1] = 243 * k; D[i + 2] = 206 * k; } else { D[i] = 128 * amb; D[i + 1] = 156 * amb; D[i + 2] = 200 * amb; }
-      D[i + 3] = 255;
+  paint(day, f) {                             // reliëfkaart met zon (warm wit) en schaduw (blauw). De rand is zacht: één punt is 26 m, preciezer weten we het niet
+    const s = sunPos(when(day, f)), W = bx1 - bx0, H = by1 - by0, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'), im = g.createImageData(W, H), D = im.data, lit = new Uint8Array(W * H), fel = new Float32Array(W * H), amb = new Float32Array(W * H); let i = 0;
+    for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++, i++) {
+      const n = this.normal(x, y), v = facing(n, s); amb[i] = .74 + .26 * (n[0] * -.5 + n[1] * .5 + n[2] * .7); fel[i] = .82 + .18 * Math.min(1, Math.max(0, v) * 1.7); lit[i] = v > 0 && !this.blocked(x, y, s) ? 1 : 0;
     }
-    g.putImageData(im, 0, 0); return c.toDataURL('image/jpeg', .86);
+    for (i = 0; i < W * H; i++) {
+      const x = i % W, l = x ? -1 : 0, r = x < W - 1 ? 1 : 0, o = i < W ? i : i - W, u = i < W * (H - 1) ? i + W : i;
+      const m = (lit[o + l] + 2 * lit[o] + lit[o + r] + 2 * lit[i + l] + 4 * lit[i] + 2 * lit[i + r] + lit[u + l] + 2 * lit[u] + lit[u + r]) / 16, k = fel[i] * m, a = amb[i] * (1 - m), q = i * 4;
+      D[q] = 255 * k + 128 * a; D[q + 1] = 243 * k + 156 * a; D[q + 2] = 206 * k + 200 * a; D[q + 3] = 255;
+    }
+    g.putImageData(im, 0, 0); return c.toDataURL('image/jpeg', .93);
   }
 }
 const xy = ([la, lo]) => [px(lo) - X0 * 256, py(la) - Y0 * 256];
