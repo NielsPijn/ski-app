@@ -26,12 +26,12 @@ export function sunPos(ms, lat = 47.32, lon = 13.3) {
 export class Terrain {
   constructor() { this.dem = null; this.top = 0; }
   async load(progress) {
-    const dem = new Float32Array(W * H), todo = [...TILES], tot = todo.length; let n = 0;
+    const dem = new Float32Array(W * H), todo = [...TILES], tot = todo.length, box = await globalThis.caches?.open('pw-tegels').catch(() => null); let n = 0;   // tegels bewaren we, die veranderen niet
     const work = async () => {
       const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true });
       for (let j; j = todo.pop();) {
         const [x, y] = j, u = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/${x}/${y}.png`;
-        const get = async () => { const r = await fetch(u); if (!r.ok) throw Error('tegel ' + r.status); return r.blob(); };
+        const get = async () => { let r = await box?.match(u); if (!r) { r = await fetch(u); if (!r.ok) throw Error('tegel ' + r.status); await box?.put(u, r.clone()).catch(() => {}); } return r.blob(); };
         const b = await createImageBitmap(await get().catch(get), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
         g.drawImage(b, 0, 0); const d = g.getImageData(0, 0, 256, 256).data;
         for (let r = 0; r < 256; r++) for (let q = 0; q < 256; q++) { const i = (r * 256 + q) * 4; dem[((y - Y0) * 256 + r) * W + (x - X0) * 256 + q] = d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768; }

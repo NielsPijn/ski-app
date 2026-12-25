@@ -1,7 +1,7 @@
 """Schermtest met Playwright. Kaarttegels en weer zijn nagemaakt, de liftstand is echt (25-12-2026 09:41).
 python3 test/scherm_test.py [map voor schermafbeeldingen]
 BROWSER=webkit test in de motor van Safari (eerst: playwright install webkit). CHROME=/pad/naar/chrome gebruikt een eigen Chrome."""
-import functools, http.server, io, json, math, os, re, sys, threading, datetime
+import functools, http.server, io, json, math, os, re, shutil, subprocess, sys, tempfile, threading, datetime
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -10,7 +10,9 @@ ROOT = Path(__file__).resolve().parent.parent; SHOTS = Path(sys.argv[1]) if len(
 net = json.loads((ROOT / 'data/net.json').read_text()); status = json.loads((ROOT / 'test/liftstand.json').read_text())
 class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
-srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Q, directory=str(ROOT))); threading.Thread(target=srv.serve_forever, daemon=True).start()
+def serve(d):
+    s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Q, directory=str(d))); threading.Thread(target=s.serve_forever, daemon=True).start(); return s
+srv = serve(ROOT)
 URL = f'http://127.0.0.1:{srv.server_port}/index.html'
 # nagemaakt hoogtemodel dat door de echte hoogtes van de liftstations en kruispunten loopt
 P = np.array(net['nodes'], float); PX = (P[:, 1] + 180) / 360 * 4096; PY = (1 - np.arcsinh(np.tan(np.radians(P[:, 0]))) / math.pi) / 2 * 4096
@@ -66,11 +68,24 @@ with sync_playwright() as p:
     w = World(); w.offline = True; pg = page(w, '2026-12-28T11:00:00%2B01:00'); pg.wait_for_timeout(1500); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); t = pg.locator('#nu').inner_text(); shot(pg, '12-offline'); ok('ik weet niet wat open is' in t and pg.locator('.kaartje').count() >= 1, 'zonder bronnen eerlijk en bruikbaar'); ok(not pg.errors, f'geen fouten {pg.errors}')
     # 6. 's avonds
     w = World(); pg = page(w, '2026-12-27T21:00:00%2B01:00'); done(pg); shot(pg, '13-avond'); ok('vooruitblik voor maandag' in pg.locator('#nu').inner_text(), 'vooruitblik in de avond')
-    # 7. echt zonder bereik: de service worker moet de hele app uit het geheugen halen
-    if os.environ.get('BROWSER', 'chromium') == 'chromium':
-        w = World(); w.status = allopen; c = b.new_context(viewport={'width': 390, 'height': 844}, locale='nl-NL'); pg = c.new_page(); pg.errors = []; pg.on('pageerror', lambda e: pg.errors.append(str(e))); c.route('**/*', w)
-        pg.goto(f'{URL}?nu=2026-12-28T11:00:00%2B01:00'); pg.wait_for_function('navigator.serviceWorker.controller && window.__pw.files[0]', timeout=30000); pg.wait_for_timeout(800)
-        c.set_offline(True); w.offline = True; pg.reload(); pg.wait_for_selector('#nu h1', timeout=15000); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); t = pg.locator('#nu').inner_text()
-        ok(pg.locator('.kaartje').count() == 3 and 'Liftstand van' in t, 'zonder bereik start de app met de laatste liftstand'); pg.click('nav [data-tab=kaart]'); pg.wait_for_timeout(800); ok(pg.locator('#map canvas').count() > 0 and not pg.errors, f'kaart werkt offline {pg.errors}')
+    # 7. echt zonder bereik: na één keer laden moet de hele app uit het geheugen komen, ook de zon voor een andere dag
+    def eigen(url, world):
+        c = b.new_context(viewport={'width': 390, 'height': 844}, locale='nl-NL'); pg = c.new_page(); pg.errors = []; pg.on('pageerror', lambda e: pg.errors.append(str(e))); c.route(lambda u: not u.startswith('http://127.0.0.1'), world)
+        pg.goto(url); done(pg); pg.wait_for_function('navigator.serviceWorker.controller', timeout=30000); return pg
+    w = World(); w.status = allopen; s1 = serve(ROOT); url = f'http://127.0.0.1:{s1.server_port}/?nu=2026-12-'; pg = eigen(url + '28T11:00:00%2B01:00', w); s1.shutdown(); s1.server_close(); w.offline = True   # de server is nu echt weg
+    pg.goto(url + '29T11:00:00%2B01:00'); pg.wait_for_selector('#nu h1', timeout=15000); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); t = pg.locator('#nu').inner_text()
+    ok(pg.locator('.kaartje').count() == 3 and 'Liftstand van' in t and 'niet van vandaag' in t, 'zonder bereik start de app met de laatste liftstand, en zegt dat die oud is'); ok('nog niet berekend' not in t, 'zon voor morgen, zonder bereik berekend')
+    pg.click('nav [data-tab=kaart]'); pg.wait_for_selector('#map img.leaflet-image-layer', timeout=15000); ok(pg.locator('#map canvas').count() > 0 and not pg.errors, f'kaart werkt offline {pg.errors}')
+    # 8. nieuwe versie: de eerste keer nog helemaal oud, de keer daarna helemaal nieuw
+    with tempfile.TemporaryDirectory() as d:
+        for f in ('index.html', 'app.css', 'sw.js', 'manifest.webmanifest', 'js', 'data', 'vendor', 'icons', 'tools'): (shutil.copytree if (ROOT / f).is_dir() else shutil.copy)(ROOT / f, Path(d) / f)
+        s2 = serve(d); url = f'http://127.0.0.1:{s2.server_port}/?nu=2026-12-28T11:00:00%2B01:00'; w = World(); pg = eigen(url, w)
+        a = Path(d) / 'js/app.js'; a.write_text(a.read_text().replace('In welke lift zit je?', 'Nieuwe versie')); k = Path(d) / 'js/core.js'; k.write_text(k.read_text() + "\nexport const NIEUW = 1;\n"); subprocess.run(['node', f'{d}/tools/versie.mjs'], check=True, stdout=subprocess.DEVNULL)
+        now = lambda: (pg.locator('#nu h1').inner_text() == 'Nieuwe versie', pg.evaluate("import('./js/core.js').then(m => 'NIEUW' in m)")); V = lambda: [x for x in pg.evaluate('caches.keys()') if x.startswith('pistewijs-')]; old = V()
+        pg.goto(url); done(pg); one = now()
+        for _ in range(100):
+            if V() != old and len(V()) == 1: break
+            pg.wait_for_timeout(100)
+        pg.goto(url); done(pg); ok(one == (False, False) and now() == (True, True) and not pg.errors, f'nieuwe versie komt binnen, oud en nieuw lopen niet door elkaar {one} {now()} {pg.errors}'); s2.shutdown()
     b.close()
 print('schermtest geslaagd')

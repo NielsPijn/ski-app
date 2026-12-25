@@ -20,17 +20,17 @@ function clock() {
   const now = param.get('nu') ? new Date(param.get('nu')) : new Date();
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vienna', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map(x => [x.type, x.value]));
   const today = `${p.year}-${p.month}-${p.day}`, min = p.hour * 60 + +p.minute;
-  if (min >= 480 && min <= 975) return { today, day: today, min, live: true };
+  if (min >= 480 && min <= 975) return { today, day: today, min, klok: min, live: true };
   const d = new Date(today + 'T12:00:00Z'); if (min > 975) d.setUTCDate(d.getUTCDate() + 1);
-  return { today, day: d.toISOString().slice(0, 10), min: 600, live: false };       // buiten skitijd: vooruitblik op 10:00
+  return { today, day: d.toISOString().slice(0, 10), min: 600, klok: min, live: false };       // buiten skitijd: vooruitblik op 10:00
 }
 const at = iso => iso ? new Date(iso.replace(/\.\d+/, '')).toLocaleString('nl-NL', { timeZone: 'Europe/Vienna', weekday: 'short', hour: '2-digit', minute: '2-digit' }) : null;
 
 // ---------- gegevens ----------
 async function getJson(u, ms = 15000) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) throw Error(r.status); return await r.json(); } finally { clearTimeout(t); } }
-async function loadStatus(force) {
+async function loadStatus() {
   const old = store.get('status', null); if (old) S.files = old.files;
-  if (!force && old && Date.now() - old.t < HOUR) return;                            // LiftRadar vraagt om hooguit één keer per uur
+  if (old && (Date.now() - old.t < HOUR || S.now.klok < 505)) return;                 // LiftRadar vraagt om hooguit één keer per uur, en vóór 08:25 is er niets nieuws
   const got = await Promise.allSettled(FEEDS.map(u => getJson(u)));
   const slim = (f, i) => f.status === 'fulfilled' && Array.isArray(f.value.lifts) ? { fetched_at: f.value.fetched_at, lifts: f.value.lifts.map(l => ({ name: String(l.name), status: l.status })), slopes: (f.value.slopes || []).map(s => ({ name: String(s.name), difficulty: s.difficulty, status: s.status })) } : old?.files?.[i] ?? null;
   S.err.status = got[0].status === 'rejected'; S.files = got.map(slim); if (!S.err.status) store.set('status', { t: Date.now(), files: S.files });
@@ -248,7 +248,7 @@ function renderMeer() {
     <h3>Gedaan</h3><p>${km(dn)} van ${km(tot)} aan verschillende pistes.</p><div class="rij"><button data-wis>Wis gedane pistes</button></div>
     <h3>Delen</h3><p class="mut">Open de link in Safari, tik op Deel en kies Zet op beginscherm. Dan werkt hij als app, ook zonder bereik.</p><div class="rij"><button data-deel>Deel deze app</button></div>
     <h3>Hoe rekent de app?</h3>
-    <p><b>Open of dicht</b> komt van LiftRadar, dat rond 08:20, 09:40 en 13:40 de gegevens van het skigebied leest. Daartussen kan er iets veranderen, dus de borden gaan voor.</p>
+    <p><b>Open of dicht</b> komt van LiftRadar, dat rond 08:20, 09:40 en 13:40 de gegevens van het skigebied leest. De app haalt ze hooguit één keer per uur op, zo vraagt LiftRadar het. Er kan dus iets veranderd zijn: de borden gaan voor.</p>
     <p><b>Rijen</b> zijn niet gemeten. De app zegt alleen waar een rij aannemelijk is en waarom. Hij noemt nooit wachttijden.</p>
     <p><b>Zon</b> volgt uit de zonnestand en een hoogtemodel. Bomen en gebouwen tellen niet mee.</p>
     <p><b>Sneeuw</b> is een schatting uit temperatuur, neerslag, bewolking en zon.</p>
@@ -276,7 +276,7 @@ function onFix(p) {
 // ---------- bediening ----------
 const VIEW = { nu: renderNu, lunch: renderLunch, kaart: renderMap, meer: renderMeer };
 function render() { if (!S.net || !S.st) return; S.now = clock(); VIEW[S.tab](); keep(); }
-const keep = () => store.set('sessie', { t: Date.now(), loc: S.loc, run: S.run });
+const keep = () => store.set('sessie', { t: Date.now(), net: S.net?.id, loc: S.loc, run: S.run });
 function show(t) { S.tab = t; for (const k in VIEW) $(k).hidden = k !== t; document.querySelectorAll('nav button').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); render(); if (t !== 'kaart') window.scrollTo(0, 0); }
 const toggle = (set, k, key) => { set.has(k) ? set.delete(k) : set.add(k); store.set(key, [...set]); };
 document.addEventListener('click', e => {
@@ -304,18 +304,23 @@ let raf = 0; $('uur').addEventListener('input', e => { frame = +e.target.value; 
 $('nuknop').addEventListener('click', () => { follow = true; renderMap(); });
 
 async function refresh(force) {
-  await Promise.all([loadStatus(force).then(() => { recompute(); render(); }), loadWeather(force).then(render)]);
+  await Promise.all([loadStatus().then(() => { recompute(); render(); }), loadWeather(force).then(render)]);
 }
 async function start() {
   S.now = clock();
   try { S.net = C.makeNet(await getJson('data/net.json', 30000)); } catch { $('nu').innerHTML = '<h1>Laden mislukt</h1><p>Open de app één keer met internet, daarna werkt hij ook zonder.</p>'; return; }
   // iOS sluit apps op de achtergrond af: pak je plek en afdaling van daarnet weer op
-  const last = store.get('sessie', null); if (last && Date.now() - last.t < 5 * HOUR / 4 && (last.loc?.kind === 'lift' ? S.net.lifts[last.loc.i] : S.net.trails[last.loc?.i])) { S.loc = last.loc; S.run = last.run; }
+  const last = store.get('sessie', null); if (last && last.net === S.net.id && Date.now() - last.t < 5 * HOUR / 4 && (last.loc?.kind === 'lift' ? S.net.lifts[last.loc.i] : S.net.trails[last.loc?.i])) { S.loc = last.loc; S.run = last.run; }
   recompute(); render(); if (store.get('gps', false)) startGps();
   refresh(); if (!sunTable(S.now.day)) needTerrain().then(() => { sunTable(S.now.day); render(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { const d = S.now.day; refresh(); if (watch != null) startGps(); render(); if (S.now.day !== d && !sunTable(S.now.day)) needTerrain().then(render); } });
   setInterval(() => { if (!document.hidden && !$('blad').open && S.tab !== 'kaart') render(); }, 6e4);
 }
 window.__pw = S;                                                                      // voor de schermtest
-if ('serviceWorker' in navigator && !param.has('test')) navigator.serviceWorker.register('sw.js').catch(() => {});
-start();
+// Een nieuwe versie neemt het pas over als deze pagina helemaal geladen is. De volgende keer dat je opent, start dan de nieuwe.
+async function offline() {
+  if (!('serviceWorker' in navigator) || param.has('test')) return;
+  const r = await navigator.serviceWorker.register('sw.js'), go = w => { const f = () => w.state === 'installed' && w.postMessage('wissel'); w.addEventListener('statechange', f); f(); };
+  if (r.waiting || r.installing) go(r.waiting || r.installing); r.addEventListener('updatefound', () => go(r.installing));
+}
+start().then(offline).catch(() => {});

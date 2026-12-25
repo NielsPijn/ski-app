@@ -15,7 +15,8 @@ Statische web-app (HTML, CSS, ES-modules, geen buildstap), gemaakt voor de iPhon
 - `js/terrain.js`: hoogtemodel, zonnestand, schaduw en reliëfkaart.
 - `js/app.js`: scherm, gegevens ophalen, opslag in localStorage (sleutels beginnen met `pw-`).
 - `tools/build_data.py`: maakt `data/net.json`. Hier staat ook de vertaling van oude OSM-nummers naar de officiële pistenummers en LiftRadar-namen, en wat we van hutten weten (met bron).
-- `sw.js`: offline. Nieuw bestand toegevoegd? Zet het in `APP` en verhoog `V`.
+- `sw.js`: offline. De app komt altijd uit het geheugen van de telefoon, in één versie tegelijk. Nieuw bestand toegevoegd? Zet het in `APP`.
+- `tools/versie.mjs`: zet in `sw.js` de versie die bij de inhoud hoort. Draai dit na elke wijziging aan de app, anders blijven telefoons op de oude versie. De test controleert het.
 
 ## Regels
 - Kleuren in de data: `b` blauw, `r` rood, `z` zwart. Let op: "blue" en "black" beginnen allebei met een b, dat ging al eens mis.

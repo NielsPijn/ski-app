@@ -1,7 +1,7 @@
 // node test/core.test.mjs   Rekent met het echte netwerk en de echte liftstand van 25-12-2026, 09:41 en 13:41.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import * as C from '../js/core.js';
+import * as C from '../js/core.js'; import { APP, now, want } from '../tools/versie.mjs'; import { existsSync } from 'node:fs';
 const J = p => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const net = C.makeNet(J('../data/net.json')), today = J('./liftstand.json'), midday = J('./liftstand-middag.json').files;
 const L = nm => { const i = net.lifts.findIndex(l => l.nm === nm); assert(i >= 0, nm); return i; };
@@ -83,5 +83,9 @@ test('gps herkent de lift waarin je omhoog gaat', () => {
   log('lift herkend', ok, 'van', tot); assert(ok >= tot - 2);
 });
 test('lunch: bereikbare hutten met reistijd', () => { const c = ctx(openAll, 720), r = C.lunch(net, net.lifts[L('Buchaubahn')].s.at(-1), c).sort((a, b) => a.min - b.min); log(r.slice(0, 12).map(x => `${x.h.nm} ${x.min.toFixed(0)} min, ${x.lifts} lift, ${x.h.svc}`)); assert(r.length > 8 && r[0].min < 15); });
+test('offline: alles staat in sw.js en de versie hoort bij de inhoud', () => {
+  const at = p => new URL('../' + p, import.meta.url), html = readFileSync(at('index.html'), 'utf8'), used = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map(m => m[1]), mods = ['js/app.js', 'js/core.js', 'js/terrain.js'].flatMap(f => [...readFileSync(at(f), 'utf8').matchAll(/from '\.\/(.+?)'/g)].map(m => 'js/' + m[1]));
+  for (const f of [...used, ...mods, 'data/net.json']) assert(APP.includes(f), f + ' ontbreekt in APP'); for (const f of APP) assert(f === './' || existsSync(at(f)), f); assert.equal(now, want, 'draai node tools/versie.mjs');
+});
 
 console.log(n, 'tests geslaagd');
