@@ -90,7 +90,7 @@ function queueLine(o) {
   if (!l.level) return S.focus.has('rustig') ? `<li>Rij: geen knelpunt bekend bij ${nm}</li>` : '';
   return `<li class="rij2">${l.level > 1 ? 'Grote kans' : 'Kans'} op een rij bij ${nm}: ${esc(l.why.join(', '))}</li>`;
 }
-function facts(o, banner) {
+function facts(o, stuck, hurry) {
   const r = [];
   if (o.sun == null) r.push('<li>Zon: nog niet berekend</li>');
   else if (o.w?.cloud > .8) r.push('<li class="schaduw">Bewolkt, weinig zon verwacht</li>');
@@ -100,10 +100,10 @@ function facts(o, banner) {
   r.push(queueLine(o));
   if (o.lifts[0].early) { const i = o.lifts[0].i; r.push(`<li class="let">${esc(S.net.lifts[i].nm)} gaat pas om ${hm(C.opens(S.net, i, S.now.day))} open</li>`); }
   if (o.unknown > .3) r.push('<li>Onbekend of deze pistes open zijn, let op de borden</li>');
-  if (!banner && o.slack != null) {
+  if (!stuck && o.slack != null) {
     if (o.slack === -Infinity) { const b = C.blockers(S.net, o.end, home(), { st: S.st, allow: S.allow }); r.push(`<li class="let">Van daar kom je op ski's niet terug in ${esc(S.base)}${b.length ? `: ${esc(shut(b))}` : ''}</li>`); }
     else if (o.slack < 0) r.push(`<li class="let">Dan haal je de laatste lift naar ${esc(S.base)} waarschijnlijk niet</li>`);
-    else if (o.slack < C.RULES.warn && needsLift(o.end)) r.push(`<li class="let">Daarna uiterlijk om ${hm(S.now.min + o.min + o.slack)} richting ${esc(S.base)}</li>`);
+    else if (!hurry && o.slack < C.RULES.warn && needsLift(o.end)) r.push(`<li class="let">Daarna uiterlijk om ${hm(S.now.min + o.min + o.slack)} richting ${esc(S.base)}</li>`);
   }
   return `<ul class="f">${r.join('')}</ul>`;
 }
@@ -136,7 +136,7 @@ function renderNu() {
   shown = C.rank(net, C.descents(net, start, c), S.focus);
   const n = S.more ? shown.length : 3;
   h += shown.slice(0, n).map((o, i) => `<article class="kaartje"><div class="nrs">${o.steps.filter(s => s.t === 'p').slice(0, 6).map(badge).join('')}</div><h2>${esc(title(o))}</h2>
-    <p>${km(o.len)}, ${o.drop} m omlaag, ongeveer ${Math.max(1, Math.round(o.min))} min. Je komt uit bij <b>${esc(names(o.lifts.slice(0, 3).map(l => net.lifts[l.i].nm)))}</b>.</p>${facts(o, stuck || hurry)}
+    <p>${km(o.len)}, ${o.drop} m omlaag, ongeveer ${Math.max(1, Math.round(o.min))} min. Je komt uit bij <b>${esc(names(o.lifts.slice(0, 3).map(l => net.lifts[l.i].nm)))}</b>.</p>${facts(o, stuck, hurry)}
     <div class="rij vast"><button class="hoofd" data-neem="${i}">Deze neem ik</button><button data-kaart="${i}">Kaart</button></div></article>`).join('');
   if (!shown.length) h += '<div class="kaartje"><p>Vanaf hier vind ik geen open afdaling naar een open lift. Kijk op de borden, of kies een andere lift.</p></div>';
   const over = net.lifts.map((l, i) => i).filter(i => S.st.lift[i] !== 'closed' && (net.lifts[i].s[0] === start || net.lifts[i].both && net.lifts[i].s.at(-1) === start) && !(L.kind === 'lift' && L.i === i));
@@ -161,7 +161,7 @@ function routeHome() {
   const c = ctx(), P = C.paths(S.net, [start], c, { cost: C.gentle(S.net) }), t = home().filter(b => P.D[b] < Infinity).sort((a, b) => P.D[a] - P.D[b])[0];
   if (t == null) return sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Met de huidige liftstand is er geen route op ski's.</p>`);
   const p = P.to(t), st = C.steps(S.net, p), n = st.filter(s => s.t === 'l').length;
-  sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Ongeveer ${Math.round(P.T[t])} min, ${n} ${n === 1 ? 'lift' : 'liften'}. Wachtrijen komen daar nog bij.</p>${n ? `<p>Uiterlijk om ${hm(S.late[start])} weg, gerekend met rustig skiën en ${C.RULES.waitSafe} min per lift.</p>` : ''}${stepList(st)}<div class="rij"><button data-toon>Op de kaart</button></div>`, b => b.querySelector('[data-toon]').onclick = () => { S.hl = p; closeSheet(); show('kaart'); });
+  sheet(`<h1>Terug naar ${esc(S.base)}</h1><p>Ongeveer ${Math.round(P.T[t])} min, ${n} ${n === 1 ? 'lift' : 'liften'}. Wachtrijen komen daar nog bij.</p>${n ? `<p>Uiterlijk om ${hm(S.late[start])} weg, gerekend met rustig skiën en ${C.RULES.waitSafe} min per lift.</p>` : ''}${p.some(e => e.t === 'p' && S.st.trail[e.i] === 'unknown') ? '<p>Van een stuk op deze route weet ik niet of het open is. Let op de borden.</p>' : ''}${stepList(st)}<div class="rij"><button data-toon>Op de kaart</button></div>`, b => b.querySelector('[data-toon]').onclick = () => { S.hl = p; closeSheet(); show('kaart'); });
 }
 
 // ---------- tab Lunch ----------
