@@ -61,7 +61,7 @@
     <div id="lagen" role="group" aria-label="Soort kaart"><button data-laag="voor" aria-pressed="true">Pistekaart</button><button data-laag="boven" aria-pressed="false">Van boven</button></div>
     <p id="tip" hidden>Tik op een piste, lift of hut</p>
     <button id="plek" aria-label="Mijn plek"><svg class="ic"><use href="#i-plek"/></svg></button>
-    <div class="tijd"><small>© OpenStreetMap, ESA. Zon zonder wolken gerekend.</small><div><b><span id="wanneer">Vandaag</span> <output id="klok" for="uur">10:00</output></b><button id="nuknop" hidden>Nu</button><span class="leg">zon</span><span class="leg s">schaduw</span></div><div class="schuif"><button id="speel" aria-label="Speel de dag af"><svg class="ic i-speel"><use href="#i-speel"/></svg></button><input id="uur" type="range" min="0" max="17" value="4" aria-label="Tijdstip voor zon en schaduw"></div></div>
+    <div class="tijd"><small>© OpenStreetMap, ESA.</small><div><b><span id="wanneer">Vandaag</span> <output id="klok" for="uur">10:00</output></b><span class="leg">zon</span><span class="leg s">schaduw</span><span class="leg w">wolken</span></div><p id="lucht"></p><div class="schuif"><button id="speel" aria-label="Speel de dag af"><svg class="ic i-speel"><use href="#i-speel"/></svg></button><input id="uur" type="range" min="0" max="17" value="4" aria-label="Tijdstip voor zon en schaduw"><button id="nuknop" hidden>Nu</button></div></div>
   </section>
   <section id="meer" class="tab" hidden></section>
 </main>

@@ -59,13 +59,14 @@ export class Pano {
     g.globalCompositeOperation = 'destination-out'; const s = w * .05; for (const [a, b, c, d, r] of [[0, 0, s, 0, [0, 0, s, h]], [w, 0, w - s, 0, [w - s, 0, s, h]], [0, h, 0, h - s * .7, [0, h - s * .7, w, s * .7]], [0, 0, 0, s * .6, [0, 0, w, s * .6]]]) { const v = g.createLinearGradient(a, b, c, d); v.addColorStop(0, '#000'); v.addColorStop(1, '#0000'); g.fillStyle = v; g.fillRect(...r); }
     g.globalCompositeOperation = 'source-over';
   }
-  belicht(day, f) {                                                                        // zon (geel) en schaduw (blauw) als doorzichtige laag over de tekening
-    const YM = ZUID + 60, L = this.t.light(day, f, x0, x1, y0, y0 + YM), g = this.zon.getContext('2d'), im = g.createImageData(W, this.hoog), P = new Uint32Array(im.data.buffer), vorig = new Float32Array(W).fill(1e9);
+  belicht(day, f, op) {                                                                    // zon (geel), schaduw (blauw) en wolken (grijs) als doorzichtige laag over de tekening
+    const YM = ZUID + 60, L = this.t.light(day, f, x0, x1, y0, y0 + YM), g = this.zon.getContext('2d'), im = g.createImageData(W, this.hoog), P = new Uint32Array(im.data.buffer), vorig = new Float32Array(W).fill(1e9), wolk = this.t.veld(op, x0, x1, y0, y0 + YM);
     for (let y = YM - 1; y >= 0; y -= .5) { const r = y | 0, uit = klem((YM - y) / 60); for (let q = 0; q < W; q++) {
       const x = W - 1 - q, i = r * W + x, v = this.v(y, y % 1 ? this.hoogte(x, y) : this.h[i]), a = Math.max(0, Math.round(vorig[q])), b = Math.min(this.hoog, Math.round(v)); vorig[q] = v; if (a > 1e8 || b <= a) continue;
-      const m = L.m[i], bos = this.piste[i] > 20 ? 0 : [0, .5, .75, .9, .3, 0][this.land[i]], A = Math.round(mix(mix(100, 66, bos), mix(112, 30, bos), m) * uit), k = (A << 24 | Math.round(mix(172, 60, m)) << 16 | Math.round(mix(104, 205, m)) << 8 | Math.round(mix(66, 255, m))) >>> 0; for (let p = a; p < b; p++) P[p * W + q] = k; } }
+      const m = L.m[i], c = wolk(x, r, this.h[i]), bos = this.piste[i] > 20 ? 0 : [0, .5, .75, .9, .3, 0][this.land[i]], A = Math.round(mix(mix(mix(100, 66, bos), mix(112, 30, bos), m), mix(120, 70, bos), c) * uit), k = (A << 24 | Math.round(mix(mix(172, 60, m), 158, c)) << 16 | Math.round(mix(mix(104, 205, m), 148, c)) << 8 | Math.round(mix(mix(66, 255, m), 140, c))) >>> 0; for (let p = a; p < b; p++) P[p * W + q] = k; } }
     g.putImageData(im, 0, 0); this.zacht(g, W, this.hoog);
-    const graad = L.s.az * 180 / Math.PI, alt = L.s.alt * 180 / Math.PI, x = W / 2 + ((graad + 360) % 360 - 180) / 75 * W / 2, y = 62 - alt * 2; if (alt <= 0) return;        // en de zon zelf, op zijn plek in de lucht
-    const v = g.createRadialGradient(x, y, 8, x, y, 34); v.addColorStop(0, '#ffd75acc'); v.addColorStop(1, '#ffd75a00'); g.fillStyle = v; g.fillRect(x - 34, y - 34, 68, 68); g.fillStyle = '#ffc72c'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill();
+    const graad = L.s.az * 180 / Math.PI, alt = L.s.alt * 180 / Math.PI, x = W / 2 + ((graad + 360) % 360 - 180) / 75 * W / 2, y = 62 - alt * 2; if (alt <= 0) return;        // en de zon zelf, op zijn plek in de lucht. Achter de wolken is hij bleek
+    g.globalAlpha = 1 - .85 * (op?.(1800) ?? 0);
+    const v = g.createRadialGradient(x, y, 8, x, y, 34); v.addColorStop(0, '#ffd75acc'); v.addColorStop(1, '#ffd75a00'); g.fillStyle = v; g.fillRect(x - 34, y - 34, 68, 68); g.fillStyle = '#ffc72c'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); g.globalAlpha = 1;
   }
 }

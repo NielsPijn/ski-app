@@ -21,9 +21,10 @@ def tile(x, y):
     w = 1 / d2 ** 1.6; far = np.clip((np.sqrt(d2.min(-1)) - .4) / 1.5, 0, 1); h = (w * P[:, 2]).sum(-1) / w.sum(-1) * (1 - far) + (1500 + 500 * np.sin(X * 3) * np.cos(Y * 2.3)) * far
     v = (np.array(Image.fromarray(h.astype(np.float32)).resize((256, 256), Image.BICUBIC)) + 32768); a = np.zeros((256, 256, 3), np.uint8); a[..., 0] = v // 256; a[..., 1] = v % 256; a[..., 2] = (v % 1) * 256
     b = io.BytesIO(); Image.fromarray(a).save(b, 'PNG'); return b.getvalue()
-def weather(cloud=20, base=-1):
+def weather(cloud=20, base=-1, plekken=None):
     t0 = datetime.date(2026, 12, 25); tm = [f'{t0 + datetime.timedelta(d)}T{h:02d}:00' for d in range(9) for h in range(24)]
-    return [{'hourly': {'time': tm, 'temperature_2m': [base - (e - 900) / 150 + 3 * math.sin((i % 24 - 8) / 24 * 6.28) for i in range(len(tm))], 'precipitation': [.4 if i < 40 else 0 for i in range(len(tm))], 'cloud_cover': [cloud] * len(tm), 'wind_gusts_10m': [22] * len(tm)}} for e in (900, 1350, 1800)]
+    return [{'hourly': {'time': tm, 'temperature_2m': [base - (e - 900) / 150 + 3 * math.sin((i % 24 - 8) / 24 * 6.28) for i in range(len(tm))], 'precipitation': [.4 if i < 40 else 0 for i in range(len(tm))], 'cloud_cover': [c] * len(tm), 'wind_gusts_10m': [22] * len(tm)}} for e, c in zip((900, 1350, 1800) + (1500,) * 5, [cloud] * 3 + (plekken or [cloud] * 5))]
+cam = lambda weer, uur, dal=False: {'reeks': [{'beeld': f'2026-12-28T{uur}:00Z', 'weer': weer, 'dalmist': dal}]}
 class World:
     def __init__(s): s.status = status; s.weather = weather(); s.camera = None; s.offline = False; s.asked = []
     def __call__(s, r):
@@ -140,11 +141,21 @@ with sync_playwright() as p:
     pg.click('#speel'); pg.wait_for_function("document.getElementById('klok').value === '16:30' && document.getElementById('speel').getAttribute('aria-label') === 'Speel de dag af'", timeout=20000); ok(True, 'de dag afspelen stopt vanzelf aan het eind')
     pg.click('[data-laag=boven]'); pg.wait_for_selector('#map img.leaflet-image-layer', timeout=10000); shot(pg, '25-van-boven'); a = pg.evaluate(PLEK, 'Achterjet'); ok(pg.locator('#map.voor').count() == 0 and pg.locator('#map canvas').count() == 1, 'de kaart van boven als laag'); pg.reload(); pg.wait_for_selector('#nu h1'); done(pg); pg.click('nav [data-tab=kaart]'); pg.wait_for_selector('#map img.leaflet-image-layer', timeout=15000); ok(pg.locator('[data-laag=boven]').get_attribute('aria-pressed') == 'true', 'de gekozen laag blijft bewaard'); pg.click('[data-laag=voor]'); pg.wait_for_selector('#map.voor', timeout=20000); ok(pg.locator('#map img.leaflet-image-layer').count() == 0 and not pg.errors, f'en terug {pg.errors}'); pg.close()
     # 10. webcam: telt met het tijdstip van het beeld, en alleen als het vers is
-    cam = lambda weer, uur, dal=False: {'reeks': [{'beeld': f'2026-12-28T{uur}:00Z', 'weer': weer, 'dalmist': dal}]}
     def met(c, wolk=20):
         w = World(); w.status = allopen; w.weather = weather(wolk); w.camera = c; pg = page(w, '2026-12-28T11:00:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Flying Mozart 2'); pg.wait_for_timeout(200); return pg, pg.locator('#nu').inner_text()
     pg, t = met(cam('mist', '09:50')); shot(pg, '26-webcam-mist'); ok('Mist of lage wolken op de berg' in t and 'webcam 10:50' in t and 'Bewolkt, weinig zon' in t, 'webcam ziet mist: dan geen verhaal over zon, ook al zegt het weerbericht van wel'); ok('% zon' not in t and 'Volop zon' not in t, 'ook niet bij de lagere pistes'); pg.close()
     pg, t = met(cam('zon', '09:50', True), 95); shot(pg, '27-webcam-zon'); ok('Zon op de berg, mist in het dal' in t and '% zon' in t + ' % zon' * ('Volop zon' in t) and 'volgens het weerbericht' not in t, 'webcam ziet zon boven de mist'); ok(not pg.errors, f'geen fouten {pg.errors}'); pg.close()
     pg, t = met(cam('zon', '08:30'), 95); ok('webcam' not in t and 'Bewolkt' in t and 'volgens het weerbericht' in t, 'een beeld van anderhalf uur oud telt niet meer'); pg.close()
+    # 11. wolken op de kaart: plaatselijk, met de schuif mee, en vergeleken met de webcam
+    def kaart(c, wolk=20, plekken=None):
+        w = World(); w.status = allopen; w.weather = weather(wolk, plekken=plekken); w.camera = c; pg = page(w, '2026-12-28T11:00:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Flying Mozart 2'); pg.click('nav [data-tab=kaart]'); pg.wait_for_selector('#map.voor', timeout=20000); pg.wait_for_timeout(300); return pg
+    KLEUR = "([la, lo]) => { const p = window.__plek([la, lo]), c = document.querySelectorAll('#map canvas')[1], m = window.__kaart(), r = c.getBoundingClientRect(), q = m.latLngToContainerPoint(p), k = m.getContainer().getBoundingClientRect(), n = 20, d = c.getContext('2d').getImageData((q.x + k.x - r.x) / r.width * c.width - n, (q.y + k.y - r.y) / r.height * c.height - n, 2 * n, 2 * n).data; let t = 0, s = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { s++; t += Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]); } return t / s; }"
+    FL, AL = [47.335, 13.375], [47.315, 13.215]; lucht = lambda pg: pg.locator('#lucht').inner_text()
+    pg = kaart(None, 20, [5, 50, 100, 5, 50]); shot(pg, '28-wolken-plaatselijk'); f, a = pg.evaluate(KLEUR, FL), pg.evaluate(KLEUR, AL); ok(f > a + 25, f'bij Flachau kleur van zon en schaduw, bij Alpendorf grijs ({f:.0f} en {a:.0f})'); ok('meeste kans op zon bij Flachau' in lucht(pg) and 'Volgens het weerbericht' in lucht(pg), lucht(pg))
+    pg.click('[data-laag=boven]'); pg.wait_for_selector('#map img.leaflet-image-layer', timeout=10000); shot(pg, '29-wolken-van-boven'); ok(not pg.errors, f'ook van boven {pg.errors}'); pg.close()
+    pg = kaart(cam('zon', '09:50'), 100); t = lucht(pg); shot(pg, '30-webcam-kaart'); f, a = pg.evaluate(KLEUR, [47.322, 13.347]), pg.evaluate(KLEUR, AL); ok(f > a + 15, f'de webcam telt dichtbij meer dan ver weg ({f:.0f} en {a:.0f})'); ok('Webcam 10:50: meer zon dan voorspeld' in t, t)
+    pg.evaluate("() => { const u = document.getElementById('uur'); u.value = 14; u.dispatchEvent(new Event('input', { bubbles: true })); }"); pg.wait_for_timeout(500); t = lucht(pg); ok('Bewolkt. Volgens het weerbericht, maar dat zat er om 10:50 naast' in t, t); pg.click('nav [data-tab=nu]'); ok('Meer zon dan voorspeld' in pg.locator('#nu').inner_text(), 'ook bij Nu'); pg.close()
+    pg = kaart(cam('zon', '09:50'), 10); t = lucht(pg); ok('klopt met het weerbericht' in t, t); pg.close()
+    w = World(); w.status = allopen; w.weather = []; pg = page(w, '2026-12-28T11:00:00%2B01:00'); done(pg); pg.click('nav [data-tab=kaart]'); pg.wait_for_selector('#map.voor', timeout=20000); ok('Wolken onbekend' in lucht(pg) and not pg.errors, 'zonder weerbericht zegt de kaart dat'); pg.close()
     b.close()
 print('schermtest geslaagd')

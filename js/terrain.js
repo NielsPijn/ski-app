@@ -74,12 +74,18 @@ export class Terrain {
     }
     return { s, W, H, m, fel, amb };
   }
-  paint(day, f) {                             // reliëfkaart met zon (warm wit) en schaduw (blauw)
+  // wolken als vlak over het hoogtemodel: op een grof raster gerekend en ertussen glad gemaakt. Drie lagen, want bij mist in het dal is het beneden anders dan boven
+  veld(op, x0 = bx0, x1 = bx1, y0 = by0, y1 = by1) {
+    const G = 24, w = Math.ceil((x1 - x0) / G) + 2, h = Math.ceil((y1 - y0) / G) + 2, A = [900, 1200, 1800].map(e => Float32Array.from({ length: w * h }, (_, i) => op?.(e, latOf(y0 + (i / w | 0) * G), lonOf(x0 + i % w * G)) ?? 0));
+    return (x, y, m) => { const L = A[m < 1000 ? 0 : m < 1400 ? 1 : 2], a = x / G, b = y / G, i = (b | 0) * w + (a | 0), u = a % 1, v = b % 1; return (L[i] * (1 - u) + L[i + 1] * u) * (1 - v) + (L[i + w] * (1 - u) + L[i + w + 1] * u) * v; };
+  }
+  paint(day, f, op) {                         // reliëfkaart met zon (warm wit), schaduw (blauw) en wolken (grijs)
     const { W, H, m: M, fel, amb } = this.light(day, f), c = document.createElement('canvas'); c.width = W; c.height = H;
-    const g = c.getContext('2d'), im = g.createImageData(W, H), D = im.data;
+    const g = c.getContext('2d'), im = g.createImageData(W, H), D = im.data, wolk = this.veld(op);
     for (let i = 0; i < W * H; i++) {
       const m = M[i], k = fel[i] * m, a = amb[i] * (1 - m), q = i * 4;
-      D[q] = 255 * k + 128 * a; D[q + 1] = 243 * k + 156 * a; D[q + 2] = 206 * k + 200 * a; D[q + 3] = 255;
+      const X = i % W, Y = i / W | 0, c = wolk(X, Y, this.at(X + bx0, Y + by0)), z = 1 - c, d = c * amb[i];
+      D[q] = (255 * k + 128 * a) * z + 190 * d; D[q + 1] = (243 * k + 156 * a) * z + 195 * d; D[q + 2] = (206 * k + 200 * a) * z + 202 * d; D[q + 3] = 255;
     }
     g.putImageData(im, 0, 0); return c.toDataURL('image/jpeg', .93);
   }

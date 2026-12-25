@@ -60,10 +60,10 @@ async function loadHistory() {                                                  
 }
 async function loadWeather(force) {
   const old = store.get('weer', null); if (old) { S.wx = old.v; S.wxAt = old.t; }
-  if (!force && old && Date.now() - old.t < HOUR) return;
+  if (!force && old && old.v.length > 3 && Date.now() - old.t < HOUR) return;
   try {
-    const w = await getJson('https://api.open-meteo.com/v1/forecast?latitude=47.31,47.31,47.31&longitude=13.27,13.27,13.27&elevation=900,1350,1800&hourly=temperature_2m,precipitation,cloud_cover,wind_gusts_10m&timezone=Europe%2FVienna&past_days=2&forecast_days=7');
-    if (!Array.isArray(w)) throw Error('weer');
+    const w = await getJson(`https://api.open-meteo.com/v1/forecast?latitude=47.31,47.31,47.31,${PLEKKEN.map(p => p[1])}&longitude=13.27,13.27,13.27,${PLEKKEN.map(p => p[2])}&elevation=900,1350,1800${',1500'.repeat(PLEKKEN.length)}&hourly=temperature_2m,precipitation,cloud_cover,wind_gusts_10m&timezone=Europe%2FVienna&past_days=2&forecast_days=7`);
+    if (!Array.isArray(w) || w.length < 3) throw Error('weer');
     S.wx = w.map(x => ({ time: x.hourly.time, T: x.hourly.temperature_2m, P: x.hourly.precipitation, c: x.hourly.cloud_cover, g: x.hourly.wind_gusts_10m })); S.wxAt = Date.now(); store.set('weer', { t: S.wxAt, v: S.wx }); S.err.weer = false;
   } catch { S.err.weer = true; }
 }
@@ -74,23 +74,47 @@ async function loadCam() {
   try { const c = await getJson(CAM); if (Array.isArray(c.reeks)) { S.cam = c.reeks.filter(x => x.weer in CAMW); store.set('camera', S.cam); } } catch { /* geen bereik: dan telt het laatste beeld, tot het een uur oud is */ }
 }
 const CAMW = { zon: .1, half: .5, wolken: .9, mist: 1 }, klok = iso => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso)).split(':'); return p[0] * 60 + +p[1]; };
-function camera() {                                                                          // het laatste webcambeeld telt alleen als het van vandaag is en hooguit een uur oud
-  const x = S.now.live && S.cam?.at(-1); if (!x || new Date(x.beeld).toLocaleDateString('en-CA', { timeZone: 'Europe/Vienna' }) !== S.now.today) return null;
-  const m = klok(x.beeld), oud = S.now.klok - m; return oud >= -5 && oud <= 60 ? { ...x, m } : null;
+const vandaag = x => new Date(x.beeld).toLocaleDateString('en-CA', { timeZone: 'Europe/Vienna' }) === S.now.today;
+const beelden = () => S.now.live ? (S.cam ?? []).filter(vandaag).map(x => ({ ...x, m: klok(x.beeld) })).filter(x => x.m <= S.now.klok + 5) : [];
+function camera() { const x = beelden().at(-1); return x && S.now.klok - x.m <= 60 ? x : null; }          // het laatste webcambeeld telt alleen als het van vandaag is en hooguit een uur oud
+// Het webcambeeld dat het meeste zegt over een tijdstip, en hoe zwaar het telt: een halfuur lang helemaal, daarna steeds minder.
+function beeldBij(min, day) {
+  let r = null; if (day !== S.now.today) return r;
+  for (const x of beelden()) { const d = min - x.m, w = d >= 0 ? S.now.klok - x.m <= 60 || d <= 60 ? klem(1 - (d - 30) / 90) : 0 : klem(1 - (-d - 30) / 30); if (w > 0 && (!r || w > r.w || w === r.w && Math.abs(d) < Math.abs(min - r.x.m))) r = { x, w }; }
+  return r;
 }
-// Wat de webcam ziet telt het eerste halfuur helemaal en daarna steeds minder. Wolken of mist boven: dan is er beneden ook geen zon.
-// Hangt er mist in het dal, dan is het onder 1.000 m grijs. Tot waar die mist reikt weten we niet, dus tussen 1.000 en 1.400 m geldt het weerbericht.
-function gezien(ele, min, day) {
-  const x = day === S.now.today && camera(), c = !x ? null : !x.dalmist || ele >= 1400 ? CAMW[x.weer] : ele < 1000 ? 1 : null; if (c == null) return null;
-  return { c, w: Math.max(0, Math.min(1, 1 - (min - x.m - 30) / 90)) };
+// Hoeveel wolken waar? Het weerbericht komt van vijf plekken en de webcam verbetert het in de buurt van de Flying Mozart: tot 5 km helemaal, op 15 km niet meer (aanname).
+// Geeft een functie (hoogte, breedte, lengte) die 0 tot 1 teruggeeft, of null als de app niets weet.
+const klem = v => Math.max(0, Math.min(1, v)), afst = (a, b) => Math.hypot((a[0] - b[0]) * 111.2, (a[1] - b[1]) * 75.4);
+const PLEKKEN = [['Flachau', 47.349, 13.386], ['Wagrain', 47.333, 13.308], ['Alpendorf', 47.322, 13.197], ['Flachauwinkl', 47.298, 13.391], ['Kleinarl', 47.283, 13.319]], MOZART = [47.3257, 13.3472];
+const uurNr = (min, day) => S.wx ? S.wx[0].time.indexOf(`${day}T${hm(Math.floor(min / 60) * 60)}`) : -1;
+function wolken(min, day = S.now.day) {
+  const i = uurNr(min, day), u = min % 60 / 60, plek = S.wx?.length > 3 ? S.wx.slice(3) : S.wx?.slice(0, 1) ?? [], F = i < 0 ? [] : plek.map(w => w.c[i] == null ? null : klem((w.c[i] + ((w.c[i + 1] ?? w.c[i]) - w.c[i]) * u) / 100)), weer = F.length > 0 && F.every(v => v != null), k = beeldBij(min, day);
+  const bericht = (la, lo) => { if (!weer) return null; let s = 0, n = 0; F.forEach((v, j) => { const g = la == null || F.length === 1 ? 1 : 1 / (afst([la, lo], PLEKKEN[j].slice(1)) ** 2 + 1); s += g * v; n += g; }); return s / n; };
+  // Wolken of mist boven: dan is er beneden ook geen zon. Mist in het dal: grijs onder 1.000 m. Tot waar die reikt weten we niet, dus van 1.000 tot 1.400 m geldt het weerbericht.
+  const op = (ele, la, lo) => { const v = bericht(la, lo), c = !k ? null : !k.x.dalmist || ele >= 1400 ? CAMW[k.x.weer] : ele < 1000 ? 1 : null; if (c == null) return v; if (v == null) return k.w > .5 ? c : null; return v + (c - v) * k.w * (la == null ? 1 : klem(1 - (afst([la, lo], MOZART) - 5) / 10)); };
+  return { op, bericht, weer, cam: k, sleutel: [900, 1200, 1800].flatMap(e => PLEKKEN.map(p => op(e, p[1], p[2])?.toFixed(2))).join() };
 }
-function weather(ele, min, day = S.now.day) {
-  const v = voorspeld(ele, min, day), k = gezien(ele, min, day); if (!k || !k.w) return v;
-  return v ? { ...v, cloud: v.cloud + (k.c - v.cloud) * k.w } : k.w > .5 ? { T: null, cloud: k.c } : null;
+const LUCHT = c => c > .8 ? 'Bewolkt' : c > .4 ? 'Zon en wolken' : 'Zonnig';
+const waarZon = w => { const v = PLEKKEN.map(p => [w.op(1500, p[1], p[2]), p[0]]).sort((a, b) => a[0] - b[0]); return w.weer && v.at(-1)[0] - v[0][0] > .3 ? `, meeste kans op zon bij ${v[0][1]}` : ''; };
+// Klopt het weerbericht met wat de webcam zag? Verschil boven 0,3 noemen we.
+const scheelt = x => { const v = wolken(x.m, S.now.today).bericht(...MOZART); return v == null ? null : CAMW[x.weer] - v; };
+const oordeel = d => d == null ? '' : d > .3 ? 'minder zon dan voorspeld' : d < -.3 ? 'meer zon dan voorspeld' : 'klopt met het weerbericht';
+function luchtTekst(min) {                                                                    // de regel onder de schuif: wat voor lucht, waar, en hoe we dat weten
+  const w = wolken(min), v = PLEKKEN.map(p => w.op(1500, p[1], p[2])).filter(c => c != null); if (!v.length) return 'Wolken onbekend: dit is de zon bij een heldere lucht';
+  const k = w.cam && w.cam.w > .5 ? w.cam.x : null, o = k && oordeel(scheelt(k)), nu = min > S.now.min && camera(), d = nu ? scheelt(nu) : null, mis = Math.abs(d ?? 0) > .3 && oordeel(d);
+  return `${LUCHT(v.reduce((a, c) => a + c) / v.length)}${waarZon(w)}${k?.dalmist ? ', mist in het dal' : ''}. ${k ? `Webcam ${hm(k.m)}${o ? ': ' + o : ''}` : `Volgens het weerbericht${mis ? `, maar dat zat er om ${hm(nu.m)} naast: ${mis}` : ''}`}`;
+}
+function klopte() {                                                                          // hoe goed het weerbericht het vandaag deed, geteld per webcambeeld
+  const d = beelden().map(scheelt).filter(x => x != null); return d.length < 3 ? '' : `<p>Het weerbericht klopte vandaag bij ${d.filter(x => Math.abs(x) <= .3).length} van de ${d.length} webcambeelden.</p>`;
+}
+function weather(ele, min, day = S.now.day, plek = []) {
+  const v = voorspeld(ele, min, day), c = wolken(min, day).op(ele, ...plek);
+  return v ? { ...v, cloud: c ?? v.cloud } : c != null ? { T: null, cloud: c } : null;
 }
 function voorspeld(ele, min, day) {
   if (!S.wx) return null;
-  const i = S.wx[0].time.indexOf(`${day}T${hm(Math.floor(min / 60) * 60)}`); if (i < 0 || S.wx[0].T[i] == null) return null;
+  const i = uurNr(min, day); if (i < 0 || S.wx[0].T[i] == null) return null;
   const E = [900, 1350, 1800], a = ele < 1350 ? 0 : 1, u = Math.max(-.5, Math.min(1.6, (ele - E[a]) / 450)), g = (k, j) => { const p = S.wx[a][k][j] ?? 0, q = S.wx[a + 1][k][j] ?? 0; return p + (q - p) * u; };
   let fresh = 0, rain = 0, melt = false;
   for (let j = Math.max(0, i - 36); j < i; j++) { const T = g('T', j), P = Math.max(0, g('P', j)); if (T > 1.5) melt = true; if (j >= i - 24) T <= 1 ? fresh += P : rain += P; }   // 1 mm neerslag onder 1 graad = ongeveer 1 cm sneeuw
@@ -117,7 +141,7 @@ function recompute() {
   S.any = C.latest(S.net, home(), { st: S.st, allow: {}, af: true });                   // met alle kleuren aan
 }
 const home = () => S.net.base[S.base] || S.net.base.Alpendorf;
-function ctx() { const tab = sunTable(S.now.day); return { st: S.st, allow: S.allow, t: S.now.min, day: S.now.day, done: S.done, neck: S.neck, late: S.late, sun: (i, m) => sunAt(i, m, tab), weather: (e, m) => weather(e, m) }; }
+function ctx() { const tab = sunTable(S.now.day); return { st: S.st, allow: S.allow, t: S.now.min, day: S.now.day, done: S.done, neck: S.neck, late: S.late, sun: (i, m) => sunAt(i, m, tab), weather: (e, m, p) => weather(e, m, S.now.day, p) }; }
 
 // ---------- bouwstenen ----------
 const KL = { b: 'blauw', r: 'rood', z: 'zwart' }, SOORT = { b: 'blauwe piste', r: 'rode piste', z: 'zwarte piste' };
@@ -226,9 +250,9 @@ function renderNu() {
 // Wat nu telt, bovenaan: zon, dichte liften en drukte. Alleen wat de app echt weet.
 const BERG = { zon: 'Zon op de berg', half: 'Zon en wolken op de berg', wolken: 'Bewolkt op de berg', mist: 'Mist of lage wolken op de berg' };
 function nuBlok() {
-  if (!S.now.live) return ''; const r = [], x = camera(), w = weather(1800, S.now.min), nm = a => { const b = a.map(i => esc(S.net.lifts[i].nm)); return b.length > 4 ? `${b.slice(0, 3).join(', ')} en nog ${b.length - 3}` : b.join(', '); };
-  if (x) r.push(feit(x.weer === 'zon' || x.weer === 'half' ? 'zon' : 'wolk', `${BERG[x.weer]}${x.dalmist ? ', mist in het dal' : ''} <span class="mut">webcam ${hm(x.m)}</span>`, 1, x.weer === 'half' ? 'half' : ''));
-  else if (w) r.push(feit(w.cloud > .6 ? 'wolk' : 'zon', `${w.cloud > .8 ? 'Bewolkt' : w.cloud > .4 ? 'Zon en wolken' : 'Zonnig'} <span class="mut">volgens het weerbericht</span>`, 1, w.cloud > .4 ? 'half' : ''));
+  if (!S.now.live) return ''; const r = [], x = camera(), w = weather(1800, S.now.min), o = x && oordeel(scheelt(x)), nm = a => { const b = a.map(i => esc(S.net.lifts[i].nm)); return b.length > 4 ? `${b.slice(0, 3).join(', ')} en nog ${b.length - 3}` : b.join(', '); };
+  if (x) r.push(feit(x.weer === 'zon' || x.weer === 'half' ? 'zon' : 'wolk', `${BERG[x.weer]}${x.dalmist ? ', mist in het dal' : ''} <span class="mut">webcam ${hm(x.m)}</span>${o && !o.startsWith('klopt') ? `<br><span class="mut">${up(o)}</span>` : ''}`, 1, x.weer === 'half' ? 'half' : ''));
+  else if (w) r.push(feit(w.cloud > .6 ? 'wolk' : 'zon', `${LUCHT(w.cloud)}${waarZon(wolken(S.now.min))} <span class="mut">volgens het weerbericht</span>`, 1, w.cloud > .4 ? 'half' : ''));
   const A = S.net.lifts.map((l, i) => i), dicht = A.filter(i => S.st.lift[i] === 'closed' && (vers(S.net.lifts[i].k) || S.own.v[S.net.lifts[i].nm])), c = ctx(), druk = A.filter(i => S.st.lift[i] !== 'closed' && C.queue(S.net, i, c, S.now.min).level > 1);
   if (dicht.length) r.push(feit('let', `Dicht: ${nm(dicht)}`, 1));
   if (druk.length) r.push(feit('rij', `Grote kans op een rij: ${nm(druk)}`, 1));
@@ -277,7 +301,7 @@ let huts = [];
 function hutInfo(x, tab) {
   const h = x.h, svc = S.svc[h.nm] || h.svc, f = Math.round(frameAt(S.now.min + x.min)); let sun = null, txt = 'Zon: nog niet berekend';
   if (tab) { const v = k => tab.huts[x.i * N + k]; sun = !!v(f); if (sun) { let e = f; while (e + 1 < N && v(e + 1)) e++; txt = e >= N - 2 ? 'Zon tot het eind van de middag' : 'Zon tot ongeveer ' + hm(480 + (e + 1) * 30); } else { let e = f; while (e < N && !v(e)) e++; txt = e < N ? 'Nu schaduw, zon vanaf ' + hm(480 + e * 30) : 'Schaduw'; } }
-  const w = weather(h.m, S.now.min + x.min); if (w?.cloud > .8) { txt = 'Bewolkt'; }
+  const w = weather(h.m, S.now.min + x.min, S.now.day, [h.lat, h.lon]); if (w?.cloud > .8) { txt = 'Bewolkt'; }
   return { ...x, svc, sun, txt, dicht: DICHT[C.hutClosed(h, S.now.day)], score: C.hutScore(h, { day: S.now.day, min: x.min, svc, sun, cloud: w?.cloud, music: S.lunch.has('muziek') }) };
 }
 function hutLine(x) {
@@ -376,14 +400,14 @@ function lijn(inBeeld) {                                                        
 }
 let bouw = null, belicht = '';
 async function zonOp() {                                                                      // de kaart kleuren voor het halve uur van de schuif
-  if (follow) { frame = Math.round(frameAt(S.now.min)); $('uur').value = frame; } $('klok').textContent = hm(480 + frame * 30); $('wanneer').textContent = S.now.live ? 'Vandaag' : up(dag()); $('nuknop').hidden = follow; $('nuknop').textContent = S.now.live ? 'Nu' : hm(S.now.min);
+  if (follow) { frame = Math.round(frameAt(S.now.min)); $('uur').value = frame; } $('klok').textContent = hm(480 + frame * 30); $('wanneer').textContent = S.now.live ? 'Vandaag' : up(dag()); $('nuknop').hidden = follow; $('nuknop').textContent = S.now.live ? 'Nu' : hm(S.now.min); const w = wolken(480 + frame * 30); $('lucht').textContent = luchtTekst(480 + frame * 30);
   await needTerrain(); if (!S.terrain.dem || S.tab !== 'kaart') return;
   if (S.laag === 'voor') {
     if (!pano) { bouw ??= new Pano(S.terrain).build(S.net).then(p => { pano = p; }, () => { bouw = null; S.laag = 'boven'; }); await bouw; if (S.tab !== 'kaart') return; }
     if (vormen()) { renderMap(); opnieuw(); return; }
-    if (vorm === 'voor') { const k = S.now.day + frame; if (k !== belicht) { belicht = k; pano.belicht(S.now.day, frame); } return; }
+    if (vorm === 'voor') { const k = S.now.day + frame + w.sleutel; if (k !== belicht) { belicht = k; pano.belicht(S.now.day, frame, w.op); } return; }
   }
-  const k = S.now.day + frame; pics[k] ??= S.terrain.paint(S.now.day, frame);
+  const k = S.now.day + frame + w.sleutel; pics[k] ??= S.terrain.paint(S.now.day, frame, w.op);
   relief ? relief.setUrl(pics[k]) : relief = L.imageOverlay(pics[k], BOUNDS).addTo(map).bringToBack();
 }
 function ownButtons(cur) {                                                                    // wat jij op het bord ziet, gaat voor. Weet de app niets, dan kun je allebei kiezen
@@ -422,7 +446,7 @@ function renderMeer() {
   const tot = S.net.trails.reduce((a, t) => a + t.len, 0), dn = S.net.trails.filter(t => S.done.has(t.id)).reduce((a, t) => a + t.len, 0), w = weather(1800, S.now.min), v = weather(900, S.now.min), o = S.st.lift.filter(x => x === 'open').length;
   const open = Object.fromEntries(['hoe', 'bronnen'].map(k => [k, $(k)?.open ? ' open' : ''])), gr = t => String(Math.round(t)).replace('-', '\u2212') + '°', cel = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`;
   $('meer').innerHTML = `<h1>Meer</h1>
-    <h2 class="kopje">${S.now.live ? 'Vandaag' : `Vooruitblik voor ${dag()} 10:00`}</h2><div class="blok">${w && w.T != null ? `<div class="cijfers">${cel(gr(w.T), 'op 1.800 m')}${cel(gr(v.T), 'op 900 m')}${cel(Math.round(w.cloud * 100) + '%', 'bewolkt')}${cel(Math.round(w.wind) + ' km/u', 'windstoten')}${cel(Math.round(w.fresh) + ' cm', 'vers in 24 uur, ongeveer')}</div>` : '<p>Geen weerbericht beschikbaar.</p>'}<p>${!S.files[0] ? '' : vers() ? `${o} van de ${S.net.lifts.length} liften zijn open.` : `${nuDicht()} ${up(toen())} waren er ${o} van de ${S.net.lifts.length} open.`}</p><div class="rij vast"><button data-ververs>${ic('ververs')}Ververs nu</button><a class="knop" href="https://snow-space.panomax.com/flying-mozart" target="_blank" rel="noopener">Zelf kijken</a></div></div>
+    <h2 class="kopje">${S.now.live ? 'Vandaag' : `Vooruitblik voor ${dag()} 10:00`}</h2><div class="blok">${w && w.T != null ? `<div class="cijfers">${cel(gr(w.T), 'op 1.800 m')}${cel(gr(v.T), 'op 900 m')}${cel(Math.round(w.cloud * 100) + '%', 'bewolkt')}${cel(Math.round(w.wind) + ' km/u', 'windstoten')}${cel(Math.round(w.fresh) + ' cm', 'vers in 24 uur, ongeveer')}</div>` : '<p>Geen weerbericht beschikbaar.</p>'}${klopte()}<p>${!S.files[0] ? '' : vers() ? `${o} van de ${S.net.lifts.length} liften zijn open.` : `${nuDicht()} ${up(toen())} waren er ${o} van de ${S.net.lifts.length} open.`}</p><div class="rij vast"><button data-ververs>${ic('ververs')}Ververs nu</button><a class="knop" href="https://snow-space.panomax.com/flying-mozart" target="_blank" rel="noopener">Zelf kijken</a></div></div>
     <h2 class="kopje">Slaapplek</h2><div class="blok"><p>Hier wil je aan het eind van de dag terug zijn.</p><select id="basis" aria-label="Slaapplek">${Object.keys(S.net.base).map(b => `<option${b === S.base ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></div>
     <h2 class="kopje">Welke pistes wil je?</h2><div class="keus drie">${Object.entries(KL).map(([k, n]) => `<button data-kl="${k}" aria-pressed="${S.allow[k] !== false}"><span class="no ${k}">${S.allow[k] !== false ? ic('check') : ''}</span>${up(n)}</button>`).join('')}</div>
     <h2 class="kopje">Al gedaan</h2><div class="blok"><p>${km(dn)} van ${km(tot)} aan verschillende pistes.</p><div class="balk"><i style="width:${(dn / tot * 100).toFixed(1)}%"></i></div>${S.done.size ? '<div class="rij vast"><button data-wis>Wis gedane pistes</button></div>' : ''}</div>
@@ -432,7 +456,7 @@ function renderMeer() {
     <h2 class="kopje">Uitleg</h2><details id="hoe"${open.hoe}><summary>Hoe rekent de app?${ic('verder')}</summary><div>
     <p><b>Open of dicht</b> komt van LiftRadar, dat rond 08:20, 09:40 en 13:40 de gegevens van het skigebied leest. De app haalt ze hooguit één keer per uur op, zo vraagt LiftRadar het. Er kan dus iets veranderd zijn: de borden gaan voor.</p>
     <p><b>Rijen</b> zijn een inschatting: de app zegt waar een rij aannemelijk is en waarom. Minuten noemt hij alleen bij liften waar je zelf hebt gemeten.</p>
-    <p><b>Zon</b> volgt uit de zonnestand en een hoogtemodel. Bomen en gebouwen tellen niet mee. Een programma leest overdag ongeveer elke 20 minuten de webcam boven op de Flying Mozart uit: zon, wolken of mist, met het tijdstip van het beeld. Dat gaat voor op het weerbericht, tot het beeld een uur oud is. Eén camera ziet niet het hele gebied.</p>
+    <p><b>Zon</b> volgt uit de zonnestand en een hoogtemodel. Bomen en gebouwen tellen niet mee. Een programma leest overdag ongeveer elke 20 minuten de webcam boven op de Flying Mozart uit: zon, wolken of mist, met het tijdstip van het beeld. Het weerbericht komt van vijf plekken in het gebied. Rond de Flying Mozart gaat het webcambeeld daarop voor, tot het een uur oud is, en de app zegt erbij als die twee elkaar tegenspreken. Verderop telt het beeld minder, want één camera ziet niet het hele gebied. Op de kaart is grijs bewolkt.</p>
     <p><b>Sneeuw</b> is een schatting uit temperatuur, neerslag, bewolking en zon.</p>
     <p><b>Goed eten</b> bij een hut betekent: 85 punten of meer in de Falstaff Hüttenguide 2025, of Genusspartner van Ski amadé. Tik een hut aan voor de bronnen.</p>
     <p><b>De terugweg</b> is gerekend met rustig skiën, ${C.RULES.waitSafe} minuten wachten per lift en sluiting om 16:00. De app begint er pas over als je minder dan ${C.RULES.warn} minuten speling hebt, of als er iets dicht is. Kom je er op ski's niet, dan rekent hij met liften die je volgens snow-space.com ook naar beneden brengen. Hoe vaak een lift dit seizoen dicht stond, houdt LiftRadar bij.</p>

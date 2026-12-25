@@ -171,7 +171,7 @@ export const steps = (net, path) => {
   const s = r.filter((x, i) => x.t !== 'p' || x.len >= 120 || r.length < 3 || !(r[i - 1]?.t === 'p' || r[i + 1]?.t === 'p'));
   return s.reduce((o, x) => { const l = o.at(-1); if (x.t === 'p' && sameRun(l, x)) { l.len += x.len; l.ids.push(...x.ids); } else o.push({ ...x }); return o; }, []);
 };
-// c: { st, allow, t, day, sun(i,min), weather(ele,min), done:Set, late, neck }
+// c: { st, allow, t, day, sun(i,min), weather(ele,min,[lat,lon]), done:Set, late, neck }
 export function descents(net, start, c) {
   const board = net.nodes.map(() => []);
   net.lifts.forEach((l, i) => { if (c.st.lift[i] !== 'closed') { board[l.s[0]].push(i); if (l.both) board[l.s.at(-1)].push(i); } });
@@ -194,7 +194,7 @@ export function descents(net, start, c) {
   }
   const list = [], tiny = [];
   for (const o of found.values()) {
-    let len = 0, min = 0, sun = 0, inc = 0, sunny = true, fresh = 0, unk = 0, ele = 0;
+    let len = 0, min = 0, sun = 0, inc = 0, sunny = true, fresh = 0, unk = 0, ele = 0, la = 0, lo = 0;
     for (const e of o.path) {
       const m = emin(net, e, RULES.ski, 0);
       if (e.t === 'p') {
@@ -202,14 +202,14 @@ export function descents(net, start, c) {
         if (s == null) sunny = false; else sun += s * t.len;
         if (!c.done.has(t.id)) fresh += t.len;
         if (c.st.trail[e.i] === 'unknown') unk += t.len;
-        ele += (net.nodes[t.a][2] + net.nodes[t.b][2]) / 2 * t.len;
+        const [p, q] = [net.nodes[t.a], net.nodes[t.b]]; ele += (p[2] + q[2]) / 2 * t.len; la += (p[0] + q[0]) / 2 * t.len; lo += (p[1] + q[1]) / 2 * t.len;
       }
       min += m;
     }
     const drop = net.nodes[start][2] - net.nodes[o.end][2];
     if (!len) continue;
     const q = board[o.end].map(i => ({ i, ...queue(net, i, c, c.t + min) })).map(q => ({ ...q, early: c.t + min < opens(net, q.i, c.day) })).sort(best);
-    const w = c.weather?.(ele / len, c.t + min / 2) ?? null, s = sunny ? sun / len : null;
+    const w = c.weather?.(ele / len, c.t + min / 2, [la / len, lo / len]) ?? null, s = sunny ? sun / len : null;
     (len < 250 || drop < 40 ? tiny : list).push({ ...o, len, min, drop, sun: s, real: s == null ? null : s * (1 - .85 * (w?.cloud ?? 0)), w, snow: snow(w, s, c.t), fresh: fresh / len, unknown: unk / len, lifts: q,
       slack: c.late ? (c.late[o.end] < 0 ? -Infinity : c.late[o.end] - (c.t + min)) : null, steps: steps(net, o.path) });
   }
