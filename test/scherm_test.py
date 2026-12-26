@@ -197,6 +197,13 @@ with sync_playwright() as p:
         ok(len([u for u in w.asked if 'api.met.no' in u]) == 8, 'één keer opgehaald voor acht plekken')
         pg.click('nav [data-tab=meer]'); t = pg.locator('#meer').inner_text(); shot(pg, f'38-meer-{breed}'); ok('km/u' not in pg.locator('.cijfers').inner_text() and 'cm' not in pg.locator('.cijfers').inner_text() and 'komt van MET Norway' in t, 'geen 0 km/u of 0 cm als het onbekend is')
         pg.click('nav [data-tab=nu]'); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Flying Mozart 2'); pg.wait_for_selector('.doel'); t = pg.locator('.doel').inner_text(); ok('waar het waait' in t and 'hoeveel sneeuw er viel' in t and not pg.errors, f'en zegt wat hij dan niet weet {pg.errors}'); pg.close()
+    w = World(); w.status = allopen; w.weather = weather(60); w.camera = cam('mist', '10:55'); pg = page(w, '2026-12-28T12:10:00%2B01:00'); done(pg); paren = 0
+    for uur in ('11:00', '12:10', '13:10'):
+        for dorp in net['base']:
+            pg.evaluate(f"localStorage.setItem('pw-base', JSON.stringify('{dorp}'))"); pg.goto(f'{URL}?test&nu=2026-12-28T{uur}:00%2B01:00'); pg.wait_for_selector('#nu h1'); done(pg); pg.wait_for_timeout(120)
+            for li in pg.locator('.uren li').all_inner_texts():
+                if re.search(r'^(?!Vooral|Een|In|Veel|Zon).* of ', li, re.M): paren += 1; assert 'min reizen' in li, (dorp, uur, li)
+    ok(paren > 0 and not pg.errors, f'twee gebieden genoemd: altijd met reistijd, ook als het eerste vlakbij is ({paren} keer)'); pg.close()
     w = World(); w.status = allopen; w.met = met(); pg = page(w, '2026-12-28T11:00:00%2B01:00'); done(pg); pg.wait_for_function('window.__pw.wx'); ok(not any('api.met.no' in u for u in w.asked) and 'MET' not in pg.locator('#nu').inner_text(), 'antwoordt Open-Meteo, dan vraagt de app niets aan MET Norway')
     w.weather = []; oud = "u => { const o = JSON.parse(localStorage['pw-weer']); o.t = Date.now() - u * 36e5; localStorage['pw-weer'] = JSON.stringify(o); }"
     for u, m in ((3, False), (7, True)): pg.evaluate(oud, u); pg.reload(); done(pg); pg.wait_for_function('window.__pw.err.weer' if not m else 'window.__pw.wxMet'); pg.wait_for_timeout(300); ok(any('api.met.no' in x for x in w.asked) == m and pg.evaluate('window.__pw.wxMet') == m, f'een bericht van Open-Meteo van {u} uur oud: {"liever MET Norway" if m else "nog goed genoeg"}')
