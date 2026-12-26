@@ -68,6 +68,7 @@ export function beoordeel(net, G, t0, c, focus = new Set()) {
 }
 // Je blijft nu hier. Is het later op de dag ergens anders duidelijk beter? Kijkt een half uur tot 2,5 uur vooruit. Geeft het moment en het gebied, of null
 export function straks(net, GG, start, t, c, focus, hier) {
+  c = { ...c, mist: () => null };                                                              // hoe de mist straks is, weet niemand. Een beeld dat vervalt mag een andere kant niet beter maken
   for (let k = Math.ceil((t + 20) / 30) * 30; k <= Math.min(t + 150, 900); k += 30) { const w = waarheen(net, GG, start, k, c, focus), o = w.goed[0]; if (o && !w.blijf && o.G !== hier.G) return { t: k, o }; if (o && o.hier && o.G !== hier.G && o.waarde - (w.goed.find(x => x.G === hier.G)?.waarde ?? 0) > WEEG.beter) return { t: k, o }; }
   return null;
 }

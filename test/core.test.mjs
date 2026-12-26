@@ -160,6 +160,7 @@ test('gebieden: wind, sneeuwval en bos maken verschil', () => {
   const w = waar('Achterjet', 660, wind), f = w.goed.find(o => o.G.g === FLA), g = w.goed.find(o => o.G.g === WAG); assert(f.voelt > g.voelt + 2, 'uit de wind voelt warmer'); assert(f.cijfer > g.cijfer);
   const s = waar('Flying Mozart 2', 660, { ...vlak, weer: weer({ P: 1.5, cloud: 1 }), wolk: () => () => 1, bos: net.trails.map((_, i) => gb(i) === WAG ? .9 : .1) }), x = s.goed.find(o => o.G.g === WAG), y = s.goed.find(o => o.G.g === FLA); assert(x.zicht > y.zicht + .3, 'langs bos zie je meer in sneeuwval');
   const m = waar('Flying Mozart 2', 660, { ...vlak, mist: () => true }); assert(m.goed.every(o => o.zicht <= .11), 'in mist helpt bos niet');
+  const tot = { ...vlak, mist: t => t <= 720 ? true : null }, h = waar('Achterjet', 660, tot); assert.equal(B.straks(net, GG, [top('Achterjet')], 660, h.c, new Set(), h.goed.find(o => o.hier)), null, 'een webcambeeld dat vervalt maakt een andere kant niet beter');
   assert.equal(B.streek(315), 'noordwesten'); assert.equal(B.streek(359), 'noorden'); assert(Math.abs(B.voelt(-10, 30) + 19.5) < .5); assert.equal(B.voelt(-10, null), null);
 });
 test('gebieden: wat niet bekend is blijft null en telt niet mee', () => {
