@@ -5,6 +5,7 @@ Web-app voor Snow Space Salzburg (Flachau, Wagrain, St. Johann-Alpendorf) en Shu
 - **Nu**: hooguit drie afdalingen vanaf je lift, met de reden erbij (zon, sneeuw, kans op een rij, al gedaan).
 - **Weer**: per kant van het gebied en per uur: zon, wolken, sneeuw of regen, en hoe goed het zicht op de toppen is. Met hoe laat het sneeuwt en hoeveel. Weet de app het niet, dan staat er een vraagteken.
 - **Kaart**: pistes, open en dichte liften, zon en schaduw per half uur, en waar het dan sneeuwt. Van dichtbij ook de hutten: tik erop voor wat bekend is, met de bron.
+- **3D**: een laag op de kaart. Draai om een berg heen, zoom in tot op de piste en schuif met de tijd: zon en schaduw, wolken op hun hoogte en sneeuw waar en wanneer die verwacht wordt, vandaag en morgen.
 - **Terugweg**: de app begint er pas over als de tijd krap wordt of een lift op de terugweg dicht is. Hij zegt er dan bij welke lift op die route dit seizoen weleens dicht stond. Is de afdaling naar het dal dicht, dan gaat de route met de lift omlaag.
 - **Wachttijden**: alleen in minuten als je ze zelf gemeten hebt. Kies op het tabblad Meer een GPX-bestand van een skidag.
 
@@ -38,8 +39,9 @@ Een ander tijdstip bekijken: `?nu=2026-12-28T12:00:00%2B01:00` achter de link.
 | Liftstand (reserve) en liftgeschiedenis | [LiftRadar](https://liftradar.eu) | CC BY 4.0 |
 | Weer | [Open-Meteo](https://open-meteo.com) | CC BY 4.0, gratis voor niet-commercieel gebruik |
 | Weer (reserve) | [MET Norway](https://api.met.no) | CC BY 4.0 |
-| Sneeuwval, regen en zicht | [GeoSphere Austria](https://data.hub.geosphere.at), `nwp-v2-1h-1km` en `nowcast-v1-15min-1km` | CC BY 4.0 |
+| Sneeuwval, regen, zicht en wolkenhoogte | [GeoSphere Austria](https://data.hub.geosphere.at), `nwp-v2-1h-1km` en `nowcast-v1-15min-1km` | CC BY 4.0 |
 | Hoogtemodel | Terrain Tiles (Mapzen) op AWS | zie de bronvermelding daar |
+| Bos, dorpen en water (`data/bos*.png`) | © ESA WorldCover project 2021, bevat bewerkte Copernicus Sentinel-gegevens | CC BY 4.0 |
 | Kaartbibliotheek (`vendor/`) | Leaflet 1.9.4 | BSD-2 |
 
 `data/net.json` is een afgeleide database en valt onder de ODbL. Opnieuw maken: `python3 tools/build_data.py <map van slopeplan-data>`.

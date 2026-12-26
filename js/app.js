@@ -15,6 +15,7 @@ const CAM = 'https://raw.githubusercontent.com/NielsPijn/ski-app/metingen/webcam
 const STAND = CAM.replace('webcam', 'stand');                                           // wat open is volgens snow-space.com zelf, elke 20 minuten uitgelezen door tools/liftstand.py
 const km = m => (m / 1000).toFixed(1).replace('.', ',') + ' km';
 
+let drie = null;                                                                              // de 3D-kaart, pas als je hem opent
 const S = {
   net: null, st: null, files: [], lr: [], of: null, tijd: {}, stAt: null, wx: null, wxAt: null, wxMet: false, lucht: null, sun: {}, terrain: new Terrain(), load: '', loc: null, near: [], fixes: [], gps: 'uit',
   focus: new Set(store.get('focus', [])), allow: store.get('allow', { b: true, r: true, z: true }), base: store.get('base', 'Alpendorf'), done: new Set(store.get('done', [])),
@@ -92,6 +93,13 @@ async function loadLucht(force) {                                               
   const L = S.lucht, nu = Date.now(), oud = { uur: force || !(nu - L.uurT < HOUR), kort: S.now.live && (force || !(nu - L.kortT < HOUR / 4)) }; if (!oud.uur && !oud.kort || !force && nu - luchtTry < 3e5) return false; luchtTry = nu;
   const morgen = new Date(Date.parse(S.now.today) + 864e5).toISOString().slice(0, 10), haal = async (k, eind) => { if (!oud[k]) return false; const D = Z.lees(k, await getJson(Z.adres(k, toppen, eind), 25000), toppen.length); L[k] = k === 'uur' ? Z.plak(L.uur, D, when(S.now.today, 0) - 8 * HOUR) : D; L[k + 'T'] = nu; return true; };
   const R = await Promise.allSettled([haal('uur', `${morgen}T17:00`), haal('kort')]); S.err.lucht = R[0].status === 'rejected'; if (!R.some(x => x.value)) return false; luchtNu.k = null; store.set('lucht', L); return true;
+}
+// Hoe hoog de wolken hangen (zie LADDER in zicht.js). Alleen nodig voor 3D, dus pas gevraagd als je dat opent
+let ladderTry = 0;
+async function loadLadder() {
+  const L = S.ladder, nu = Date.now(), nodig = [['uurHoog', !(nu - L.uurHoogT < HOUR)], ['kortHoog', S.now.live && !(nu - L.kortHoogT < HOUR / 4)]].filter(x => x[1]); if (!nodig.length || nu - ladderTry < 3e5) return false; ladderTry = nu;
+  const morgen = new Date(Date.parse(S.now.today) + 864e5).toISOString().slice(0, 10), R = await Promise.allSettled(nodig.map(async ([k]) => { const D = Z.lees(k, await getJson(Z.adres(k, Z.LADDER, k === 'uurHoog' && `${morgen}T17:00`), 25000), Z.LADDER.length); L[k] = k === 'uurHoog' ? Z.plak(L[k], D, when(S.now.today, 0) - 8 * HOUR) : D; L[k + 'T'] = nu; }));
+  if (!R.some(x => x.status === 'fulfilled')) return false; store.set('ladder', L); return true;
 }
 // (gebied, minuut) => sneeuwval, sneeuwgrens en wolken op de toppen. Ziet de webcam nu iets anders dan de verwachting, dan is die verwachting over wolken voor de komende 3 uur niets waard.
 function luchtNu() {
@@ -193,8 +201,9 @@ const shut = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} en ${a.at(-1)} zi
 const uniq = a => [...new Set(a)];
 const stepList = st => `<ol class="st">${st.map(s => s.t === 'p' ? `<li>${badge(s)}<span>${esc(up(naam(s)))} <span class="mut">${km(s.len)}</span></span></li>` : s.t === 'l' ? `<li class="l">${ic('lift')}<span>${s.af ? 'Met de lift omlaag' : 'Lift'}: ${esc(s.nm)}${S.st.lift[s.i] === 'unknown' ? ' <span class="mut">(status onbekend)</span>' : ''}</span></li>` : `<li>${ic('loop')}<span>Stukje lopen, ${s.len} m</span></li>`).join('')}</ol>`;
 const title = o => { const p = o.steps.filter(s => s.t === 'p'), big = p.filter(s => s.len > .12 * o.len); return up(uniq((big.length ? big : p).map(naam)).slice(0, 3).join(', ')); };
-function sheet(kop, html, on) { $('bladin').innerHTML = `<header class="bkop">${kop.startsWith('<') ? kop : `<h1>${kop}</h1>`}<button data-dicht aria-label="Sluiten">${ic('sluit')}</button></header>${html}`; on?.($('bladin')); if (!$('blad').open) $('blad').showModal(); $('bladin').focus({ preventScroll: true }); $('blad').scrollTop = 0; }
+function sheet(kop, html, on) { $('bladin').innerHTML = `<header class="bkop">${kop.startsWith('<') ? kop : `<h1>${kop}</h1>`}<button data-dicht aria-label="Sluiten">${ic('sluit')}</button></header>${html}`; on?.($('bladin')); drie?.uit(); if (!$('blad').open) $('blad').showModal(); $('bladin').focus({ preventScroll: true }); $('blad').scrollTop = 0; }
 const closeSheet = () => $('blad').open && $('blad').close();
+$('blad').addEventListener('close', () => { if (S.tab === 'kaart' && S.laag === 'drie') drie?.open(); });
 $('blad').addEventListener('click', e => { if (e.target === $('blad') || e.target.closest('[data-dicht]')) closeSheet(); });
 { let y = null; const b = $('blad'), dy = e => Math.max(0, e.changedTouches[0].clientY - y);                                 // aan de bovenkant omlaag vegen sluit ook, zoals overal op de iPhone
   b.addEventListener('touchstart', e => { y = e.target.closest('.bkop') && !e.target.closest('button') ? e.touches[0].clientY : null; }, { passive: true });
@@ -508,13 +517,12 @@ function vormen() {
   if (relief) relief.remove(), relief = null; platen.forEach(x => x.remove()); platen = v === 'voor' ? [pano.beeld, pano.zon].map(c => L.svgOverlay(c, pano.bounds)) : []; [...platen].reverse().forEach(x => x.addTo(map).bringToBack());
   map.setMaxBounds(v === 'voor' ? L.latLngBounds(pano.bounds) : L.latLngBounds(BOUNDS).pad(.15)); $('map').classList.toggle('voor', v === 'voor'); thuis(); return true;
 }
-const opnieuw = () => { if (route) lijn(!kijk); if (kijk) map.setView(plek(kijk), 14, { animate: false }); };             // na het wisselen van kaart weer naar je route of hut
+const opnieuw = () => { if (S.laag === 'drie') return drie && kijk3(); if (route) lijn(!kijk); if (kijk) map.setView(plek(kijk), 14, { animate: false }); };             // na het wisselen van kaart weer naar je route of hut
 function thuis() { const n = S.net.nodes[S.loc ? C.startOf(S.net, S.loc) : S.net.lifts.find(l => home().includes(l.s[0]) && l.ty !== 'sleep')?.s.at(-1) ?? home()[0]]; map.setView(plek([n[0], n[1]]), S.loc ? 14 : vorm === 'voor' ? 12 : 13, { animate: false }); }
 let dorpL = [], weerL = [];
 const COL = { b: '#1c66c9', r: '#d3122a', z: '#111' };
 const tip = () => { store.set('tik', 1); $('tip').hidden = true; };                          // wie één keer iets aantikte, weet het
 function initMap() {
-  $('tip').hidden = !!store.get('tik', 0);
   map = L.map('map', { zoomControl: false, attributionControl: false, preferCanvas: true, minZoom: 11, maxZoom: 17 }); thuis(); L.control.zoom({ position: 'bottomright', zoomInTitle: 'Dichterbij', zoomOutTitle: 'Verder weg' }).addTo(map);
   const z = () => { const k = map.getZoom(), c = $('map').classList; dikte(k); c.toggle('z13', k >= 13); c.toggle('z14', k >= 14); c.toggle('z15', k >= 15); }; map.on('zoomend', () => { z(); ruim(); });
   ren = L.canvas({ tolerance: 12 }); const best = {};                                    // alles op één tekenlaag: een tweede laag erbovenop vangt alle tikken af
@@ -547,7 +555,10 @@ function dikte(k) {                                                             
   const w = k < 13 ? 2.5 : k < 14 ? 4 : k < 15 ? 5.5 : 7; rand.setStyle({ weight: w + (k < 13 ? 1.5 : 3.5) }); lines.forEach(l => l.setStyle({ weight: w })); liftL.forEach(l => l.setStyle({ weight: Math.min(3, w) })); hutL.forEach(([m]) => { m.setRadius(k < 14 ? 5 : 10); });
 }
 function renderMap() {
-  if (!map) initMap(); map.invalidateSize(); vormen(); for (const b of document.querySelectorAll('[data-laag]')) b.setAttribute('aria-pressed', b.dataset.laag === S.laag);
+  if (S.laag === 'drie' && !kan3d()) S.laag = 'voor'; const in3d = S.laag === 'drie'; for (const b of document.querySelectorAll('[data-laag]')) { b.setAttribute('aria-pressed', b.dataset.laag === S.laag); if (b.dataset.laag === 'drie') b.hidden = !kan3d(); }
+  $('map').hidden = in3d; $('map3d').hidden = !in3d; $('kaart').classList.toggle('drie', in3d); $('uur').step = in3d ? 'any' : 1; if (!in3d) { drie?.uit(); if (morgen3) { morgen3 = false; follow = true; } frame = Math.round(frame); $('uur').value = frame; } $('tip').textContent = in3d ? 'Tik op een berg, draai met één vinger' : 'Tik op een piste, lift of hut'; $('tip').hidden = !!store.get(in3d ? 'tik3' : 'tik', 0);
+  if (in3d) return render3();
+  if (!map) initMap(); map.invalidateSize(); vormen();
   S.net.trails.forEach((t, i) => { const x = S.st.trail[i] === 'closed'; lines[i].setStyle({ color: x ? '#7b8794' : COL[t.d], dashArray: x ? '3 7' : null, opacity: x ? .8 : 1 }); });
   S.net.lifts.forEach((l, i) => { const s = S.st.lift[i]; liftL[i].setStyle({ color: s === 'closed' ? '#b00d20' : s === 'open' ? '#111' : '#69707a', dashArray: s === 'open' ? null : '6 7' }); const c = l.lab.getElement()?.classList; c?.toggle('dicht', s === 'closed'); c?.toggle('hier', S.loc?.kind === 'lift' && S.loc.i === i); }); ruim();
   if (hlL) hlL.remove(), hlL = null;
@@ -560,15 +571,15 @@ function lijn(inBeeld) {                                                        
   hlL = L.featureGroup([L.polyline(g, { renderer: ren, interactive: false, color: '#111', weight: 13, opacity: .85 }), L.polyline(g, { renderer: ren, interactive: false, color: '#ffc72c', weight: 8 })]).addTo(map); if (inBeeld) map.fitBounds(hlL.getBounds().pad(.15), { maxZoom: 15, animate: false });
 }
 // Op de kaart: een teken bij elk gebied waar het dan sneeuwt, regent of waar de toppen in de wolken zitten. Geeft de zin voor onder de kaart terug.
-function buiKaart(min) {
+function buiKaart(min, zicht = true) {
   const c = gebCtx(), X = GG.map(G => B.toestand(S.net, G, min, { ...c, allow: {}, st: { trail: S.st.trail.map(() => 'open') } })), oud = S.now.live && min < S.now.min - 30, k = X.map(x => { const n = uurTeken(x)[0]; return !oud && ['sneeuw', 'regen', 'mist'].includes(n) ? n : ''; });
-  if (k.join() !== buiKaart.k) { buiKaart.k = k.join(); weerL.forEach(([m], i) => { const e = m.getElement()?.firstChild; if (e) { e.hidden = !k[i]; e.innerHTML = k[i] ? ic(k[i]) : ''; } }); ruim(); }
-  if (oud || !c.lucht) return ''; const waar = f => { const a = GG.filter((G, i) => f(X[i], k[i])).map(G => G.g); return a.length === GG.length ? 'overal' : BIJ(...a); }, s = waar((x, n) => n === 'sneeuw'), n = waar((x, n) => n === 'regen'), z = waar(x => B.zichtVan(x)?.k === 'slecht'); const top = X.every(x => { const v = B.zichtVan(x); return v?.k !== 'slecht' || v.door === 'nevel'; }) ? ' op de toppen' : '';
+  if (map && k.join() !== buiKaart.k) { buiKaart.k = k.join(); weerL.forEach(([m], i) => { const e = m.getElement()?.firstChild; if (e) { e.hidden = !k[i]; e.innerHTML = k[i] ? ic(k[i]) : ''; } }); ruim(); }
+  if (oud || !c.lucht) return ''; const waar = f => { const a = GG.filter((G, i) => f(X[i], k[i])).map(G => G.g); return a.length === GG.length ? 'overal' : BIJ(...a); }, s = waar((x, n) => n === 'sneeuw'), n = waar((x, n) => n === 'regen'), z = zicht && waar(x => B.zichtVan(x)?.k === 'slecht'); const top = X.every(x => { const v = B.zichtVan(x); return v?.k !== 'slecht' || v.door === 'nevel'; }) ? ' op de toppen' : '';
   return s && s === z ? `. Sneeuw en slecht zicht ${s}` : `${s ? `. Sneeuw ${s}` : ''}${n ? `. Regen ${n}` : ''}${z ? `. Slecht zicht${top} ${z}` : ''}`;
 }
 let bouw = null, belicht = '';
 async function zonOp() {                                                                      // de kaart kleuren voor het halve uur van de schuif
-  if (follow) { frame = Math.round(frameAt(S.now.min)); $('uur').value = frame; } $('klok').textContent = hm(480 + frame * 30); $('wanneer').textContent = S.now.live ? 'Vandaag' : up(dag()); $('nuknop').hidden = follow; $('nuknop').textContent = S.now.live ? 'Nu' : hm(S.now.min); const w = wolken(480 + frame * 30); $('lucht').textContent = luchtTekst(480 + frame * 30) + buiKaart(480 + frame * 30);
+  const in3d = S.laag === 'drie'; if (follow) { frame = in3d ? stap3(frameAt(S.now.min)) : Math.round(frameAt(S.now.min)); $('uur').value = frame; } $('klok').textContent = hm(Math.round(480 + frame * 30)); $('wanneer').textContent = morgen3 ? 'Morgen' : S.now.live ? 'Vandaag' : up(dag()); $('morgen').hidden = !in3d || !S.now.live; $('morgen').textContent = morgen3 ? 'Vandaag' : 'Morgen'; $('nuknop').hidden = follow; $('nuknop').textContent = S.now.live ? 'Nu' : hm(S.now.min); if (in3d) return weer3(); const w = wolken(480 + frame * 30); $('lucht').textContent = luchtTekst(480 + frame * 30) + buiKaart(480 + frame * 30);
   await needTerrain(); if (!S.terrain.dem || S.tab !== 'kaart') return;
   if (S.laag === 'voor') {
     if (!pano) { bouw ??= new Pano(S.terrain).build(S.net).then(p => { pano = p; }, () => { bouw = null; S.laag = 'boven'; }); await bouw; if (S.tab !== 'kaart') return; }
@@ -578,6 +589,62 @@ async function zonOp() {                                                        
   const k = S.now.day + frame + w.sleutel; pics[k] ??= S.terrain.paint(S.now.day, frame, w.op);
   relief ? relief.setUrl(pics[k]) : relief = L.imageOverlay(pics[k], BOUNDS).addTo(map).bringToBack();
 }
+// ---------- de bergen in 3D (kaart3d.js) ----------
+// Draai om een berg heen en schuif met de tijd: zon en schaduw, wolken op hun hoogte, sneeuw waar en wanneer die valt. Dezelfde gegevens als de rest van de app, dus ook dezelfde gaten.
+let drieJob = null, kant3 = null, tekens3 = [], stand3 = ''; const stap3 = f => Math.round(f * 6) / 6;       // de schuif loopt hier per 5 minuten
+let kan = null; const kan3d = () => { if (kan == null) try { const g = document.createElement('canvas').getContext('webgl2'); g?.getExtension('WEBGL_lose_context')?.loseContext(); kan = !!g; } catch { kan = false; } return kan; };
+const el = (k, html) => { const e = document.createElement('div'); e.className = k; e.innerHTML = html; return e; };
+function namen3() {
+  const N = [], best = {}, mid = g => g[g.length >> 1]; tekens3 = GG.map(G => { const e = el('kant', `<button data-kant="${G.g}"><span class="t"></span>${up(KANT(G.g))}</button>`); N.push({ p: G.plek, op: 120, kant: G.g, altijd: true, el: e }); return e.querySelector('.t'); });
+  for (const [nm, a] of Object.entries(S.net.base)) N.push({ p: [0, 1].map(k => a.reduce((s, n) => s + S.net.nodes[n][k], 0) / a.length), op: 40, tot: 9000, el: el('lab dorp', `<span>${esc(nm)}</span>`) });
+  S.net.lifts.forEach((l, i) => { const a = l.g[0], b = l.g.at(-1); N.push({ p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], op: 16, tot: 8500, lift: i, el: el('lab lift', `<span>${esc(l.nm)}</span>`) }); });
+  S.net.trails.forEach(t => { const k = t.no + t.d; if (t.no && (!best[k] || best[k].len < t.len)) best[k] = t; }); for (const t of Object.values(best)) N.push({ p: mid(t.g), op: 3, tot: 7500, el: el('lab p', `<span style="background:${COL[t.d]}">${esc(t.no)}</span>`) });
+  for (const h of S.net.huts) if (!h.bar) N.push({ p: [h.lat, h.lon], op: 14, tot: 2600, el: el('lab hutnaam', `<span>${ic('lunch')}${esc(h.nm)}</span>`) });
+  drie.zetNamen(N);
+}
+const bouw3 = () => drieJob ??= (async () => {
+  GG ??= B.maakGebieden(S.net); await needTerrain(); if (!S.terrain.dem) throw Error('hoogtes'); const { Kaart3D, DICHTBIJ } = await import('./kaart3d.js'); $('map3d').querySelectorAll('canvas,.namen').forEach(e => e.remove());
+  const k = new Kaart3D($('map3d'), { net: S.net, terrain: S.terrain, kanten: GG, tik: x => { ({ piste: pisteSheet, lift: liftSheet, hut: hutSheet })[x.soort](x.i); }, keek: g => { kant3 = g; zin3(); } }); await k.start(); drie = k; namen3(); stand3 = '';
+  k.kompas = (h, s) => { $('roos').setAttribute('transform', `rotate(${(-h * 180 / Math.PI).toFixed(1)})`); $('zonroos').setAttribute('transform', `rotate(${(s.az * 180 / Math.PI).toFixed(1)})`); $('zonroos').style.display = s.alt > 0 ? '' : 'none'; const ver = k.B.cam.d > DICHTBIJ; $('over').hidden = ver; if (!ver && !$('tip').hidden) { $('tip').hidden = true; store.set('tik3', 1); } };
+  k.bezet = () => { const r = $('map3d').getBoundingClientRect(); return ['lagen', 'plek', 'tip', 'over', 'knop3'].map(i => $(i).getBoundingClientRect()).filter(q => q.width).map(q => [q.left - r.left + q.width / 2, q.top - r.top + q.height / 2, q.width / 2 + 3, q.height / 2 + 3]); };      // daar staan knoppen, dus geen namen
+  k.kwijt = () => { if (Date.now() - gebouwd < 1e4) { kan = false; S.err.drie = 1; } if (!document.hidden && S.tab === 'kaart' && S.laag === 'drie') renderMap(); }; const gebouwd = Date.now();      // de telefoon gooide de tekening weg: opnieuw. Gebeurt dat meteen weer, dan kan hij het niet aan en komt de pistekaart terug
+  if (param.has('test')) k.vastScherp = true; return k;
+})().catch(e => { drieJob = null; drie = null; throw e; });
+function kijk3(ms) { route && !kijk ? drie.naarRoute(route.map(e => e.t === 'p' ? S.net.trails[e.i].g : e.t === 'l' ? S.net.lifts[e.i].g : null).filter(Boolean)) : kijk ? drie.naar(kijk, 1100, ms) : S.loc ? drie.naar(S.net.nodes[C.startOf(S.net, S.loc)], 3400, ms) : drie.vlieg(drie.alles(), ms); }
+async function render3() {
+  if (drie?.weg) { drie = drieJob = null; } const eerst = !drie, nieuw = !!S.hl; if (nieuw) { route = S.hl; S.hl = null; }     // weg: de telefoon gooide de tekening weg, bijvoorbeeld op de achtergrond
+  $('laad3').hidden = !eerst; if (eerst) $('laad3').textContent = '3D laden…'; zonOp();
+  if (eerst) try { await bouw3(); } catch (e) { $('laad3').textContent = e.message === 'hoogtes' ? 'De hoogtes van de bergen laden lukt nu niet. Probeer het zo nog eens, met internet.' : '3D lukt niet op deze telefoon. De pistekaart werkt wel.'; return; }
+  if (S.laag !== 'drie' || S.tab !== 'kaart') return; $('laad3').hidden = true;
+  const P = new Set(route?.filter(e => e.t === 'p').map(e => e.i)), Q = new Set(route?.filter(e => e.t === 'l').map(e => e.i)), k = [S.st.trail, S.st.lift, [...P], [...Q], S.net.lifts.map(l => +vers(l.k)), S.loc?.kind === 'lift' && S.loc.i].join('|');
+  if (k !== stand3) { stand3 = k; drie.B.stand({ dicht: i => S.st.trail[i] === 'closed', kies: i => P.has(i), lift: i => S.st.lift[i], kiesLift: i => Q.has(i), draait: i => S.st.lift[i] === 'open' && vers(S.net.lifts[i].k) }); for (const n of drie.namen) if (n.lift != null) { n.el.classList.toggle('dicht', S.st.lift[n.lift] === 'closed'); n.el.classList.toggle('hier', S.loc?.kind === 'lift' && S.loc.i === n.lift); } }      // stoeltjes bewegen alleen als de lift volgens de stand van vandaag open is
+  const p = S.fixes.at(-1); if (p) drie.zetMij([p.lat, p.lon]); if (!$('blad').open) drie.open(); if (eerst || nieuw) kijk3(eerst ? 0 : undefined); weer3(); loadLadder().then(n => { if (n) weer3(); });
+}
+let nu3 = null, morgen3 = false;                                                             // morgen3: op de 3D-kaart naar morgen kijken. Dan rekent alles zoals 's avonds: een vooruitblik, zonder webcam
+const metDag = f => { if (!morgen3) return f(); const echt = S.now; S.now = { ...echt, day: new Date(Date.parse(echt.today) + 864e5).toISOString().slice(0, 10), min: 600, live: false }; try { return f(); } finally { S.now = echt; } };
+const weer3 = () => metDag(weerNu3), zin3 = () => metDag(zinNu3);
+function weerNu3() {
+  S.ladder ??= store.get('ladder', {});                                                                           // zon, wolken en neerslag voor het tijdstip van de schuif
+  const min = Math.round(480 + frame * 30), w = wolken(min), L = luchtNu(), oud = S.now.live && min < S.now.min - 30, H = S.ladder?.uurHoog || S.ladder?.kortHoog ? Z.maakHoogte(S.ladder.uurHoog, S.ladder.kortHoog) : null, rv = !oud && H?.(when(S.now.day, 0) + (min - 480) * 6e4), i = uurNr(min, S.now.day), c = gebCtx();
+  const X = GG.map(G => B.toestand(S.net, G, min, { ...c, allow: {}, st: { trail: S.st.trail.map(() => 'open') } })), l = GG.map(G => oud ? null : L?.(G.g, min) ?? null), k = w.cam && w.cam.w >= .5 ? w.cam.x : null;
+  const weet = GG.flatMap((G, j) => { const m = toppen?.filter(p => p.g === G.g).map(p => p.m) ?? []; return l[j]?.nevel == null || !m.length ? [] : [{ la: G.plek[0], lo: G.plek[1], m: m.reduce((a, b) => a + b) / m.length, in: l[j].nevel >= .5 }]; }); if (k) weet.push({ la: MOZART[0], lo: MOZART[1], m: 1850, in: k.weer === 'mist', cam: true });
+  const veld = (rv || k) && Z.maakWolken(rv, weet, (la, lo) => w.op(1800, la, lo)), wolk = veld && ((la, lo) => { const W = veld(la, lo); if (!W || !k?.dalmist || W.dal) return W; return { ...W, dal: 1000, gezien: true, nat: W.nat.map((v, j) => Z.LAGEN[j] < 1000 ? 1 : Z.LAGEN[j] === 1000 ? Math.max(.5, v) : v) }; });      // ziet de webcam mist in het dal, dan tekenen we die tot 1.000 m: tot waar hij echt reikt weten we niet
+  const bij = f => (la, lo) => { let s = 0, n = 0; GG.forEach((G, j) => { const v = l[j]?.[f]; if (v == null) return; const g = 1 / (afst([la, lo], G.plek) ** 2 + 1); s += g * v; n += g; }); return n ? s / n : null; }, val = bij('val'), lim = bij('lim');
+  nu3 = { min, w, X, l, wolk, oud, k, rv: !!rv && Z.profiel(rv, ...MOZART).every(v => v != null) }; if (!sunTable(S.now.day)) needTerrain().then(() => { if (S.terrain.dem) { metDag(() => sunTable(S.now.day)); zin3(); } }); tekens3.forEach((e, j) => { const [n, q, t] = uurTeken(X[j]); if (e.dataset.n !== n + q) { e.dataset.n = n + q; e.innerHTML = ic(n, q) + `<span class="stem">${t}</span>`; } }); zin3();
+  const v = i >= 0 ? S.wx?.[0]?.h?.[i] : null, d = i >= 0 ? S.wx?.[0]?.d?.[i] : null; if (drie && S.laag === 'drie') { drie.B.zetWeer({ day: S.now.day, f: frame, op: (e, la, lo) => w.op(e, la, lo) ?? 0, wind: v != null && d != null ? { v: v / 3.6, d } : null, wolk, neer: (la, lo) => { const a = val(la, lo); return a == null ? null : { val: a, lim: lim(la, lo) ?? 0 }; } }); drie.wek(true); }
+}
+const meter = m => String(Math.round(m / 100) * 100).replace(/(\d)(\d{3})$/, '$1.$2') + '\u00a0m';
+function wolkZin(G, x) {                                                                      // hoe hoog hangen de wolken bij deze berg? '' als er weinig zijn
+  const W = nu3.wolk?.(...G.plek), c = nu3.w.op(1800, ...G.plek), top = Math.max(...G.liften.map(i => S.net.nodes[S.net.lifts[i].s.at(-1)][2])), dal = W?.gezien ? G === GG[kant3] ? 'Mist in het dal, volgens de webcam' : '' : W?.dal ? `Mist in het dal tot ongeveer ${meter(W.dal)}` : ''; if (nu3.oud) return ''; const lucht = x?.nevel >= .5 || c > .4;
+  if (!W || !nu3.rv) return nu3.k?.weer === 'mist' ? `De webcam op 1.850 m zit in de mist` : [lucht ? 'Hoe hoog de wolken hangen weet ik niet' : '', nu3.k?.dalmist ? 'Mist in het dal, volgens de webcam' : ''].filter(Boolean).join('. '); if (W.basis == null) return [lucht && c > .8 ? 'De wolken hangen boven de toppen' : '', dal].filter(Boolean).join('. ');
+  return [`Wolken vanaf ongeveer ${meter(W.basis)}${W.basis < top - 60 ? ': de toppen zitten erin' : ', boven de toppen'}`, dal].filter(Boolean).join('. ');
+}
+function zinNu3() {                                                                            // onder de kaart: de berg waar je omheen draait, of het hele gebied
+  if (!nu3 || S.laag !== 'drie') return; const { min, X, l, w } = nu3, G = GG[kant3]; if (!G) { $('bron3').textContent = ''; $('lucht').textContent = (z => [luchtTekst(min) + buiKaart(min, !z), z])(wolkZin(GG[2], l[2])).filter(Boolean).join('. '); return; }
+  const x = X[kant3], c = x.wolk, n = l[kant3], zon = l[kant3]?.nevel >= .5 && x.mist == null || x.mist ? 'geen zon' : c > .8 ? 'bewolkt' : x.geo == null ? 'zon nog niet berekend' : x.geo < .05 ? 'pistes in de schaduw' : `${x.geo > .975 ? 'alle pistes' : `${Math.max(5, Math.round(x.geo * 20) * 5)}% van de pistes`} in de zon${c == null ? ' bij een heldere lucht' : c > .4 ? ', met wolken ertussen' : ''}`, bui = !n || n.val == null ? '' : n.val < Z.ZICHT.vlok ? '' : n.nat >= .5 ? 'Het regent' : `Het sneeuwt${n.lim >= Z.ZICHT.dal ? `, onder ${meter(n.lim)} regen` : ''}`;
+  const k = w.cam && w.cam.w > .5 && afst(G.plek, MOZART) < 5 ? `webcam ${hm(w.cam.x.m)}` : w.weer ? 'weerbericht' : ''; $('lucht').innerHTML = `<b>${up(KANT(G.g))}</b>: ${[bui && zon !== 'geen zon' && c <= .8 ? '' : zon, bui, wolkZin(G, n)].filter(Boolean).join('. ')}`; if (k) $('lucht').insertAdjacentHTML('beforeend', `<span class="smal"> (${k})</span>`); $('bron3').textContent = k;
+}
+$('map3d').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !drie) return; if (b.dataset.kant) drie.naarKant(+b.dataset.kant); else ({ over: () => drie.vlieg(drie.alles()), rond: () => drie.draai(), dichter: () => drie.zoom(.6), verder: () => drie.zoom(1.65) })[b.id]?.(); });
 function ownButtons(cur) {                                                                    // wat jij op het bord ziet, gaat voor. Weet de app niets, dan kun je allebei kiezen
   const k = (v, t) => `<button data-own="${v}">${t}</button>`;
   return !draait() ? '' : `<div class="rij vast">${cur === 'unknown' ? k('open', 'Hij is open') + k('closed', 'Hij is dicht') : cur === 'closed' ? k('open', 'Klopt niet: hij is open') : k('closed', 'Klopt niet: hij is dicht')}</div>`;
@@ -630,17 +697,18 @@ function renderMeer() {
     <p><b>Zon</b> volgt uit de zonnestand en een hoogtemodel. Bomen en gebouwen tellen niet mee. Een programma leest overdag ongeveer elke 20 minuten de webcam boven op de Flying Mozart uit: zon, wolken of mist, met het tijdstip van het beeld. Het weerbericht komt van vijf plekken in het gebied. Rond de Flying Mozart gaat het webcambeeld daarop voor, tot het een uur oud is, en de app zegt erbij als die twee elkaar tegenspreken. Verderop telt het beeld minder, want één camera ziet niet het hele gebied. Op de kaart is grijs bewolkt.</p>
     <p><b>Wanneer het sneeuwt</b> komt van GeoSphere, de Oostenrijkse weerdienst, voor de liftstations boven ${Z.ZICHT.hoog} m in elk gebied: per kwartier voor de komende 3 uur, daarna per uur. De app rekent 1 mm neerslag als 1 cm sneeuw.</p>
     <p><b>Zicht</b> is een inschatting, niemand meet het in meters. Is de lucht op de toppen bijna verzadigd, dan zit je daar waarschijnlijk in de wolken. Op 146 webcambeelden van december 2026 klopte dat bij 9 van de 10, gerekend met gemeten vocht. Hoe goed de verwachting het doet, is nog niet gemeten. Ook sneeuwval telt mee, en langs bos zie je dan meer. Rond de Flying Mozart gaat de webcam voor.</p>
+    <p><b>In 3D</b> zie je het tijdstip van de schuif: waar de zon staat, de schaduw van de bergen, hoe hoog de wolken hangen en waar het sneeuwt. De wolkenhoogte rekent de app uit met de luchtvochtigheid die GeoSphere verwacht op 30 plekken tussen 750 en 2.700 m. Dat kan een paar honderd meter schelen, en boven 2.600 m weet hij het niet. Hoeveel wolken er zijn en hoe hoog ze hangen, komt uit gegevens. De vorm van een wolk en de plek waar de zon doorbreekt zijn getekend. Ziet de webcam mist in het dal, dan tekent de app die tot 1.000 m: hoe hoog die echt komt, weet hij niet. Masten, stoeltjes en de breedte van pistes zijn nagebouwd met gangbare maten. Stoeltjes bewegen alleen als de lift vandaag open is.</p>
     <p><b>Hoe de sneeuw erbij ligt</b> is een schatting uit temperatuur, neerslag, bewolking en zon.</p>
     <p><b>De terugweg</b> is gerekend met rustig skiën, ${C.RULES.waitSafe} minuten wachten per lift en sluiting om ${hm(S.tijd.close)}. Vanaf 1 februari draaien de liften een kwartier langer. Sluit een lift eerder, dan staat dat bij de lift zelf: de app weet het niet. Hij begint er pas over als je minder dan ${C.RULES.warn} minuten speling hebt, of als er iets dicht is. Kom je er op ski's niet, dan rekent hij met liften die je volgens snow-space.com ook naar beneden brengen. Hoe vaak een lift dit seizoen dicht stond, houdt LiftRadar bij.</p>
     <p><b>Lawines:</b> deze app is alleen voor geopende pistes. Kijk voor alles daarbuiten op <a href="https://lawine.salzburg.at/en" target="_blank" rel="noopener">het officiële lawinebulletin</a>.</p>
-    </div></details><details id="bronnen"${open.bronnen}><summary>Bronnen${ic('verder')}</summary><div><p>Pistes, liften en hutten: © OpenStreetMap contributors en OpenSkiData, via SlopePlan open data (ODbL). Liftstand: snow-space.com en LiftRadar, liftradar.eu (CC BY 4.0). Weer: Open-Meteo.com (CC BY 4.0). Sneeuwval en zicht: GeoSphere Austria, data.hub.geosphere.at (CC BY 4.0). Antwoordt Open-Meteo niet: MET Norway, api.met.no (<a href="https://creativecommons.org/licenses/by/4.0/deed.nl" target="_blank" rel="noopener">CC BY 4.0</a>). Hoogtes: Terrain Tiles op AWS. Bos, dorpen en water op de pistekaart: © ESA WorldCover project, bevat bewerkte Copernicus Sentinel-gegevens (2021) (CC BY 4.0). Webcam: Panomax, snow-space.panomax.com. Kaart: Leaflet.</p></div></details>`;
+    </div></details><details id="bronnen"${open.bronnen}><summary>Bronnen${ic('verder')}</summary><div><p>Pistes, liften en hutten: © OpenStreetMap contributors en OpenSkiData, via SlopePlan open data (ODbL). Liftstand: snow-space.com en LiftRadar, liftradar.eu (CC BY 4.0). Weer: Open-Meteo.com (CC BY 4.0). Sneeuwval, zicht en wolkenhoogte: GeoSphere Austria, data.hub.geosphere.at (CC BY 4.0). Antwoordt Open-Meteo niet: MET Norway, api.met.no (<a href="https://creativecommons.org/licenses/by/4.0/deed.nl" target="_blank" rel="noopener">CC BY 4.0</a>). Hoogtes: Terrain Tiles op AWS. Bos, dorpen en water op de pistekaart en in 3D: © ESA WorldCover project, bevat bewerkte Copernicus Sentinel-gegevens (2021) (CC BY 4.0). Webcam: Panomax, snow-space.panomax.com. Kaart: Leaflet.</p></div></details>`;
 }
 
 // ---------- gps ----------
 let watch = null, zoekMij = false;                                                           // zoekMij: op de kaart is om je eigen plek gevraagd
 function naarMij() {
   const p = S.fixes.at(-1); $('plek').setAttribute('aria-busy', zoekMij && S.gps === 'zoekt'); if (!zoekMij || S.tab !== 'kaart' || S.gps === 'zoekt') return; zoekMij = false;
-  S.gps === 'aan' && p ? map.setView(plek([p.lat, p.lon]), 15, { animate: false }) : sheet('Je plek', `<div class="blok">${gpsNote()}</div>`);
+  S.gps === 'aan' && p ? S.laag === 'drie' ? drie?.naar([p.lat, p.lon], 1500) : map.setView(plek([p.lat, p.lon]), 15, { animate: false }) : sheet('Je plek', `<div class="blok">${gpsNote()}</div>`);
 }
 function startGps() {
   if (!navigator.geolocation) { S.gps = 'geweigerd'; render(); return naarMij(); }
@@ -653,7 +721,7 @@ function onFix(p) {
   const r = C.locate(S.net, S.fixes), was = JSON.stringify([S.loc?.kind, S.loc?.i, S.loc?.sure, S.gps, S.near]); S.gps = r.kind === 'ver' ? 'ver' : 'aan'; S.near = r.near || [];
   const held = S.loc?.manual && Date.now() - S.loc.manual < 6e5;
   if ((r.kind === 'lift' || r.kind === 'piste') && !(held && !(r.sure && r.kind === 'lift')) && !(S.run && !(r.sure && r.kind === 'lift' && r.i !== S.loc?.i))) { if (S.loc?.i !== r.i || S.loc?.kind !== r.kind) { S.run = null; S.more = false; } S.loc = r; }
-  if (was !== JSON.stringify([S.loc?.kind, S.loc?.i, S.loc?.sure, S.gps, S.near])) render(); else if (S.tab === 'kaart' && me) me.setLatLng(plek([lat, lon]));
+  if (was !== JSON.stringify([S.loc?.kind, S.loc?.i, S.loc?.sure, S.gps, S.near])) render(); else if (S.tab === 'kaart' && S.laag === 'drie') drie?.zetMij([lat, lon]); else if (S.tab === 'kaart' && me) me.setLatLng(plek([lat, lon]));
   naarMij();
 }
 
@@ -666,7 +734,7 @@ function lichtrand() {                                                          
 }
 addEventListener('scroll', lichtrand, { passive: true });
 const keep = () => store.set('sessie', { t: Date.now(), net: S.net?.id, loc: S.loc, run: S.run, doel: S.doel });
-function show(t) { S.tab = t; for (const k in VIEW) $(k).hidden = k !== t; document.querySelectorAll('nav button').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); render(); if (t !== 'kaart') window.scrollTo(0, 0); }
+function show(t) { S.tab = t; for (const k in VIEW) $(k).hidden = k !== t; document.querySelectorAll('nav button').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); render(); if (t !== 'kaart') { drie?.uit(); window.scrollTo(0, 0); } }
 const toggle = (set, k, key) => { set.has(k) ? set.delete(k) : set.add(k); store.set(key, [...set]); };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -697,13 +765,14 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => { if (e.target.id === 'basis') { S.base = e.target.value; store.set('base', S.base); recompute(); renderMeer(); } });
 $('gpx').addEventListener('change', async e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) await readFiles(f); });
-let raf = 0; $('uur').addEventListener('input', e => { stil(); frame = +e.target.value; follow = false; $('klok').textContent = hm(480 + frame * 30); cancelAnimationFrame(raf); raf = requestAnimationFrame(zonOp); });
-$('nuknop').addEventListener('click', () => { stil(); follow = true; zonOp(); });
+let raf = 0; $('uur').addEventListener('input', e => { stil(); frame = S.laag === 'drie' ? stap3(+e.target.value) : +e.target.value; follow = false; $('klok').textContent = hm(Math.round(480 + frame * 30)); cancelAnimationFrame(raf); raf = requestAnimationFrame(zonOp); });
+$('nuknop').addEventListener('click', () => { stil(); morgen3 = false; follow = true; zonOp(); });
+$('morgen').addEventListener('click', () => { stil(); morgen3 = !morgen3; follow = !morgen3; zonOp(); });
 let speelt = 0;                                                                              // de dag afspelen: de zon loopt van 08:00 tot 16:30 over de berg
 const stil = () => { speelt = 0; $('speel').setAttribute('aria-label', 'Speel de dag af'); $('speel').innerHTML = ic('speel'); };
 $('speel').addEventListener('click', async () => {
   if (speelt) return stil(); const ik = speelt = Date.now(); $('speel').setAttribute('aria-label', 'Stop'); $('speel').innerHTML = ic('pauze'); follow = false; if (frame >= N - 1) frame = -1;
-  while (speelt === ik && S.tab === 'kaart' && frame < N - 1) { frame++; $('uur').value = frame; await zonOp(); await new Promise(r => setTimeout(r, 330)); }
+  while (speelt === ik && S.tab === 'kaart' && frame < N - 1) { const d3 = S.laag === 'drie'; frame = d3 ? stap3(Math.max(0, frame) + 1 / 6) : frame + 1; $('uur').value = frame; await zonOp(); if (d3) drie?.wek(); await new Promise(r => setTimeout(r, d3 ? 45 : 330)); }
   if (speelt === ik) stil();
 });
 $('plek').addEventListener('click', () => { zoekMij = true; S.gps === 'aan' ? naarMij() : startGps(); });
@@ -723,7 +792,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { const d = S.now.day; refresh(); if (watch != null) startGps(); render(); if (S.now.day !== d && !sunTable(S.now.day)) needTerrain().then(render); } });
   setInterval(() => { if (!document.hidden && !$('blad').open && (S.tab === 'nu' || S.tab === 'weer')) { render(); loadCam().then(render); loadLucht().then(n => { if (n) render(); }); loadStand().then(n => { if (n) { recompute(); render(); } }); } }, 6e4);
 }
-window.__pw = S; window.__lift = liftSheet; window.__kaart = () => map; window.__plek = p => plek(p);                                           // voor de schermtest
+window.__pw = S; window.__lift = liftSheet; window.__kaart = () => map; window.__drie = () => drie; window.__plek = p => plek(p);                                           // voor de schermtest
 // Een nieuwe versie neemt het pas over als deze pagina helemaal geladen is. De volgende keer dat je opent, start dan de nieuwe.
 async function offline() {
   if (!('serviceWorker' in navigator) || param.has('test')) return;

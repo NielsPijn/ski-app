@@ -63,10 +63,11 @@
   <section id="weer" class="tab" hidden></section>
   <section id="kaart" class="tab" hidden>
     <div id="map" aria-label="Pistekaart met zon en schaduw"></div>
-    <div id="lagen" role="group" aria-label="Soort kaart"><button data-laag="voor" aria-pressed="true">Pistekaart</button><button data-laag="boven" aria-pressed="false">Van boven</button></div>
+    <div id="map3d" role="group" aria-label="De bergen in 3D, met zon, wolken en sneeuw" hidden><p id="laad3" role="status">3D laden…</p><button id="over" hidden>Hele gebied</button><div id="knop3"><button id="rond" aria-label="Draai verder om de berg"><svg viewBox="-25 -25 50 50"><g id="roos"><circle r="17"/><circle class="v" cy="-17" r="7"/><text y="-13">N</text><g id="zonroos"><circle class="z" cy="-17" r="5"/></g></g><path d="M5.5-3.5A6.5 6.5 0 1 0 6.5 2M6.5-8v5h-5"/></svg></button><button id="dichter" aria-label="Dichterbij">+</button><button id="verder" aria-label="Verder weg">−</button></div></div>
+    <div id="lagen" role="group" aria-label="Soort kaart"><button data-laag="voor" aria-pressed="true">Pistekaart</button><button data-laag="drie" aria-pressed="false" hidden>3D</button><button data-laag="boven" aria-pressed="false">Van boven</button></div>
     <p id="tip" hidden>Tik op een piste, lift of hut</p>
     <button id="plek" aria-label="Mijn plek"><svg class="ic"><use href="#i-plek"/></svg></button>
-    <div class="tijd"><small>© OpenStreetMap, ESA.</small><div><b><span id="wanneer">Vandaag</span> <output id="klok" for="uur">10:00</output></b><span class="leg">zon</span><span class="leg s">schaduw</span><span class="leg w">wolken</span></div><p id="lucht"></p><div class="schuif"><button id="speel" aria-label="Speel de dag af"><svg class="ic i-speel"><use href="#i-speel"/></svg></button><input id="uur" type="range" min="0" max="17" value="4" aria-label="Tijdstip voor zon en schaduw"><button id="nuknop" hidden>Nu</button></div></div>
+    <div class="tijd"><small>© OpenStreetMap, ESA.</small><div><b><span id="wanneer">Vandaag</span> <output id="klok" for="uur">10:00</output></b><span id="bron3" class="mut"></span><button id="morgen" hidden>Morgen</button><span class="leg">zon</span><span class="leg s">schaduw</span><span class="leg w">wolken</span></div><p id="lucht"></p><div class="schuif"><button id="speel" aria-label="Speel de dag af"><svg class="ic i-speel"><use href="#i-speel"/></svg></button><input id="uur" type="range" min="0" max="17" value="4" aria-label="Tijdstip voor zon en schaduw"><button id="nuknop" hidden>Nu</button></div></div>
   </section>
   <section id="meer" class="tab" hidden></section>
 </main>

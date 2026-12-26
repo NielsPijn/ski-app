@@ -1,7 +1,7 @@
 // node test/core.test.mjs   Rekent met het echte netwerk en de echte liftstand van 25-12-2026, 09:41 en 13:41.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import * as C from '../js/core.js'; import { APP, now, want } from '../tools/versie.mjs'; import { existsSync } from 'node:fs'; import * as G from '../js/gpx.js'; import * as B from '../js/gebied.js'; import * as Z from '../js/zicht.js'; import { skiDay, toGpx, trace } from './skidag.mjs';
+import * as C from '../js/core.js'; import { APP, now, want } from '../tools/versie.mjs'; import { existsSync } from 'node:fs'; import * as G from '../js/gpx.js'; import * as B from '../js/gebied.js'; import * as Z from '../js/zicht.js'; import { skiDay, toGpx, trace } from './skidag.mjs'; import { Terrain, RASTER, sunPos, when } from '../js/terrain.js'; import { veeg } from '../js/berg3d.js';
 const J = p => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const net = C.makeNet(J('../data/net.json')), today = J('./liftstand.json'), midday = J('./liftstand-middag.json').files;
 const L = nm => { const i = net.lifts.findIndex(l => l.nm === nm); assert(i >= 0, nm); return i; };
@@ -239,8 +239,26 @@ test('tweede weerbericht: zelfde vorm, zelfde uur, en onbekend blijft onbekend',
   const v = { T: -5, P: 0, cloud: .2 }; assert.equal(C.snow({ ...v, fresh: null, rain: null, melt: null }, .5, 660), null, 'niet bekend hoeveel er viel: geen oordeel over de sneeuw'); assert(C.snow({ ...v, fresh: 0, rain: 0, melt: false }, .5, 660)); assert.equal(C.snow({ ...v, T: 3, fresh: null }, .5, 660).label, 'papperig', 'warm is warm');
 });
 
+// Nagemaakte wolkenladder: f(hoogte in m) geeft de luchtvochtigheid
+const trap = f => Z.LADDER.map(p => f(p.m)), hier = [47.33, 13.35], vlakbij = (a, b, d, nm) => assert(a != null && Math.abs(a - b) <= d, `${nm}: ${a}, verwacht ${b}`);
+test('wolken: hoe hoog ze hangen, mist in het dal, en onbekend blijft onbekend', () => {
+  const dek = Z.wolken(Z.profiel(trap(m => m < 1600 ? 70 : 97), ...hier)); vlakbij(dek.basis, 1600, 150, 'onderkant'); assert.equal(dek.dal, null); assert(dek.nat[0] < .1 && dek.nat.at(-1) > .9);
+  const mist = Z.wolken(Z.profiel(trap(m => m < 1000 ? 98 : 40), ...hier)); vlakbij(mist.dal, 1000, 200, 'mist in het dal'); assert.equal(mist.basis, null, 'boven de mist is het vrij');
+  assert.equal(Z.wolken(Z.profiel(trap(() => 60), ...hier)).basis, null, 'droge lucht: geen wolken'); assert.equal(Z.wolken(Z.profiel(trap(() => null), ...hier)), null, 'geen bericht is niet hetzelfde als geen wolken');
+  assert.equal(new Set(Z.LADDER.map(p => p.la + ',' + p.lo)).size, 30); assert.equal(Z.adres('uurHoog', Z.LADDER, '2026-12-27T17:00').split('lat_lon=').length, 31); assert(Z.adres('kortHoog', Z.LADDER).includes('parameters=rh2m&'));
+});
+test('wolken: het beeld klopt met wat de webcam en de toppen zeggen', () => {
+  const droog = trap(() => 60), nat = trap(m => m < 1400 ? 70 : 98), cam = v => [{ la: 47.3257, lo: 13.3472, m: 1850, in: v, cam: true }], daar = [47.3257, 13.3472], bij = (W, m) => W.nat[Z.LAGEN.indexOf(m)];
+  const a = Z.maakWolken(droog, cam(true))(...daar); assert(bij(a, 1900) > .7, 'de webcam zit in de mist, dus daar hangt een wolk'); const b = Z.maakWolken(nat, cam(false))(...daar); assert(bij(b, 1800) < .3, 'de webcam is vrij, dus daar geen wolk'); assert(bij(Z.maakWolken(nat)(...daar), 1800) > .9);
+  assert(bij(Z.maakWolken(null, cam(true))(...daar), 1900) > .7, 'ook zonder verwachting'); assert.equal(Z.maakWolken(null)(...daar), null); assert(bij(Z.maakWolken(nat, [], () => .05)(...daar), 1800) < .1, 'heldere lucht volgens het weerbericht: geen dek');
+});
+test('3D: schaduw van de bergen hetzelfde als in de rest van de app', () => {
+  const { W, H, CS } = RASTER, t = new Terrain(), dem = t.dem = new Float32Array(W * H).map((_, i) => 1500 + 600 * Math.sin(i % W / 37) * Math.cos((i / W | 0) / 29)); t.top = 2100; let gelijk = 0, tot = 0;
+  for (const f of [1, 4, 9, 14, 16]) { const s = sunPos(when('2026-12-27', f)), { L } = veeg(dem, W, H, CS, s, null, 8); for (let y = 90; y < H - 90; y += 7) for (let x = 90; x < W - 90; x += 7) { tot++; gelijk += L[y * W + x] > 127 === !t.blocked(x + .5, y + .5, s); } }
+  assert(gelijk / tot > .96, `${(gelijk / tot * 100).toFixed(1)}% gelijk`); log('schaduw gelijk', gelijk / tot);
+});
 test('offline: alles staat in sw.js en de versie hoort bij de inhoud', () => {
-  const at = p => new URL('../' + p, import.meta.url), html = readFileSync(at('index.html'), 'utf8'), used = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map(m => m[1]), mods = ['js/app.js', 'js/core.js', 'js/terrain.js', 'js/gebied.js', 'js/zicht.js'].flatMap(f => [...readFileSync(at(f), 'utf8').matchAll(/from '\.\/(.+?)'/g)].map(m => 'js/' + m[1]));
+  const at = p => new URL('../' + p, import.meta.url), html = readFileSync(at('index.html'), 'utf8'), used = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map(m => m[1]), mods = ['js/app.js', 'js/core.js', 'js/terrain.js', 'js/gebied.js', 'js/zicht.js', 'js/kaart3d.js', 'js/berg3d.js'].flatMap(f => [...readFileSync(at(f), 'utf8').matchAll(/(?:from |import\()'\.\/(.+?)'|'(data\/.+?)'/g)].map(m => m[2] ?? 'js/' + m[1]));
   for (const f of [...used, ...mods, 'data/net.json']) assert(APP.includes(f), f + ' ontbreekt in APP'); for (const f of APP) assert(f === './' || existsSync(at(f)), f); assert.equal(now, want, 'draai node tools/versie.mjs');
 });
 
