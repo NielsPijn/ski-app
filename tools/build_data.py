@@ -212,13 +212,14 @@ BOTH = {'Panorama Link'}
 # Hier mag je volgens het skigebied ook mee naar beneden ("Single ride down", winter 2026/27).
 # Bron: www.snow-space.com/en/skitickets/single-rides-pedestrian-tickets, gelezen 25-12-2026. De app gebruikt dat alleen voor de weg naar huis.
 DOWN = {'Achterjet', 'Starjet 1', 'Starjet 2', 'Spacejet 1', 'Grafenbergbahn 1', 'Grafenbergbahn 2', 'Flying Mozart I', 'Flying Mozart II', 'Kogelalmbahn',
-        'Rote 8er I', 'Rote 8er II', 'Alpendorf Gondelbahn', 'Obergassalmbahn', 'Strassalmbahn', 'Gernkogelbahn'}
+        'Rote 8er I', 'Rote 8er II', 'Alpendorf Gondelbahn', 'Obergassalmbahn', 'Strassalmbahn', 'Gernkogelbahn',
+        'Champion Shuttle', 'Sunshine Shuttle'}                                         # Shuttleberg: alleen deze twee, tot 16:15. Bron: www.shuttleberg.com/en/info-service/opening-hours, gelezen 26-12-2026
 # Tikfout in OSM: 32200 personen per uur
 CAP_FIX = {'Sonntagskogelbahn II': 3220}
 
 # Begintijd in minuten na middernacht. Zonder vermelding 08:30. Bron: tijden per lift op www.skiamade.com, gelezen 25-12-2026
 OPENS = {**dict.fromkeys(['Buchaubahn', 'Hirschkogelbahn', 'Strassalmbahn', 'Sonntagskogelbahn II', 'Sonntagskogelbahn III', 'Stegbachlift', 'Hahnbaumlift', 'Lacknerlift'], 540),
-         **dict.fromkeys(['Bubble Shuttle', 'Champion Shuttle', 'Lumberjack Shuttle', 'Powder Shuttle', 'Absolut Shuttle', 'Family Shuttle', 'Sunshine Shuttle', 'Panorama Link'], 525)}
+         **dict.fromkeys(['Bubble Shuttle', 'Champion Shuttle', 'Lumberjack Shuttle', 'Powder Shuttle', 'Absolut Shuttle', 'Family Shuttle', 'Panorama Link'], 525)}       # Sunshine Shuttle om 08:30: dat zegt shuttleberg.com zelf (26-12-2026), skiamade.com zegt 08:45
 # "Early Bird Skiing": deze liften beginnen vanaf 8 januari 2027 om 08:00 (www.snow-space.com/operationhours, gelezen 25-12-2026)
 EARLY_FROM, EARLY = '2027-01-08', {'Alpendorf Gondelbahn', 'Achterjet', 'Grafenbergbahn 1', 'Grafenbergbahn 2'}
 # Rijtijd in minuten. De bron rekent stoeltjesliften zonder gegevens met 2,6 m/s, maar koppelbare stoelen rijden 5 m/s.

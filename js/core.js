@@ -7,12 +7,16 @@ export const dist = (a, b) => Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) *
 
 // Vaste aannames. Ze staan ook in het scherm "Uitleg".
 export const RULES = {
-  open: 8 * 60 + 30, close: 16 * 60, pisteClose: 17 * 60,   // bedrijfstijden volgens snow-space.com
+  open: 8 * 60 + 30, close: 16 * 60, pisteClose: 17 * 60,   // bedrijfstijden volgens snow-space.com, zie ook tijden()
   ski: 4.5, skiSlow: 3.2,                                   // m/s, gemiddeld inclusief korte stops
   wait: 2, waitSafe: 6,                                     // min per lift: routes en veilige terugweg
   warn: 30,                                                 // pas over de terugweg beginnen onder deze speling (min)
   schnitzel: 20.5,                                          // euro, gemiddeld op een skihut volgens de Schnitzel-Index 2025/26 van Snowplaza
 };
+
+// Wanneer sluiten de liften, en tot hoe laat mag je in het dal aankomen? Vanaf 1 februari draaien de liften een kwartier langer, bij Snow Space en bij de Shuttleberg.
+// De pistes van de Shuttleberg sluiten om 16:30, een half uur eerder dan de rest. Bron: www.snow-space.com/openlifts en www.shuttleberg.com, gelezen 26-12-2026
+export const tijden = (day = '', dorp = '') => ({ close: RULES.close + (day.slice(5) >= '02-01' && day.slice(5) < '07' ? 15 : 0), eind: ['Flachauwinkl', 'Kleinarl'].includes(dorp) ? RULES.pisteClose - 30 : RULES.pisteClose });
 
 // ---------- netwerk ----------
 export function makeNet(raw) {
@@ -30,17 +34,20 @@ export function makeNet(raw) {
   return { ...raw, out, inn };
 }
 
-// ---------- status uit LiftRadar ----------
+// ---------- status van liften en pistes ----------
 const norm = s => s.toLowerCase().replace(/\(.*?\)/g, '').replace(/^\d+[a-z]?\s+/, '').replace(/\biii\b/, '3').replace(/\bii\b/, '2').replace(/\bi\b\s*$/, '1')
   .normalize('NFD').replace(/[^a-z0-9]/g, '');
 const known = s => s === 'open' ? 'open' : s === 'closed' || s === 'preparation' ? 'closed' : 'unknown';
 // Waar een eigen melding over gaat: een piste met nummer, naam en kleur, of een los verbindingsstukje.
 export const runKey = t => '#' + (t.no || t.nm ? [t.no, t.nm, t.d].join('|') : t.id);
+// files: de nieuwste eerst. Staat iets niet in de nieuwste, dan telt de volgende.
 export function readStatus(net, files, own = {}) {
   const L = new Map(), S = new Map(), N = new Map(), name = k => k.split('#')[0], keys = [...new Set(net.trails.flatMap(t => t.k))].map(name);
-  for (const f of files.filter(Boolean)) {
+  for (const f of files.filter(Boolean).reverse()) {
+    const naam = new Map();
     for (const l of f.lifts || []) { L.set(l.name, known(l.status)); L.set('~' + norm(l.name), known(l.status)); }
-    for (const s of f.slopes || []) { S.set(s.name + '#' + s.difficulty, known(s.status)); const k = norm(s.name); N.set(k, N.has(k) ? null : known(s.status)); }
+    for (const s of f.slopes || []) { S.set(s.name + '#' + s.difficulty, known(s.status)); const k = norm(s.name); naam.set(k, naam.has(k) ? null : known(s.status)); }
+    for (const [k, v] of naam) N.set(k, v);
   }
   const lift = net.lifts.map(l => own[l.nm] || L.get(l.k) || L.get('~' + norm(l.k)) || [...L].find(([k]) => k[0] === '~' && norm(l.k).length > 8 && k.includes(norm(l.k)))?.[1] || 'unknown');
   // LiftRadar geeft een piste soms ineens een andere moeilijkheid. Dan zoeken we op naam, maar alleen als die naam bij één piste hoort.
@@ -89,12 +96,12 @@ export const gentle = net => (e, m) => e.t === 'p' && net.trails[e.i].d === 'z' 
 // Laatste moment waarop je op elk punt nog weg kunt en vóór liftsluiting thuiskomt. -1 = lukt niet op ski's.
 export function latest(net, base, c, { v = RULES.skiSlow, wait = RULES.waitSafe } = {}) {
   const L = new Float64Array(net.nodes.length).fill(-1), h = [];
-  for (const b of base) { L[b] = RULES.pisteClose; heapPush(h, [-L[b], b]); }
+  for (const b of base) { L[b] = c.eind ?? RULES.pisteClose; heapPush(h, [-L[b], b]); }
   while (h.length) {
     const [d, n] = heapPop(h); if (-d < L[n]) continue;
     for (const e of net.inn[n]) {
       if (!usable(net, e, c)) continue;
-      const x = e.t === 'l' ? Math.min(RULES.close, L[n] - net.lifts[e.i].min * e.f) - wait : L[n] - emin(net, e, v, wait);
+      const x = e.t === 'l' ? Math.min(c.close ?? RULES.close, L[n] - net.lifts[e.i].min * e.f) - wait : L[n] - emin(net, e, v, wait);
       if (x > L[e.a] + 1e-9) { L[e.a] = x; heapPush(h, [-x, e.a]); }
     }
   }
@@ -102,8 +109,8 @@ export function latest(net, base, c, { v = RULES.skiSlow, wait = RULES.waitSafe 
 }
 
 // Hoe laat moet je op z'n laatst weg voor precies deze route? Zelfde regels als latest.
-export const leaveBy = (net, path, { v = RULES.skiSlow, wait = RULES.waitSafe } = {}) =>
-  path.reduceRight((L, e) => e.t === 'l' ? Math.min(RULES.close, L - net.lifts[e.i].min * e.f) - wait : L - emin(net, e, v, wait), RULES.pisteClose);
+export const leaveBy = (net, path, { v = RULES.skiSlow, wait = RULES.waitSafe, close = RULES.close, eind = RULES.pisteClose } = {}) =>
+  path.reduceRight((L, e) => e.t === 'l' ? Math.min(close, L - net.lifts[e.i].min * e.f) - wait : L - emin(net, e, v, wait), eind);
 
 // ---------- knelpunten ----------
 // Lift is een knelpunt als er zonder die lift geen skiverbinding tussen twee dorpen meer is.

@@ -21,7 +21,7 @@ export const voelt = (T, v) => T == null || v == null ? null : T > 10 || v < 5 ?
 const klem = v => Math.max(0, Math.min(1, v)), STREEK = ['noorden', 'noordoosten', 'oosten', 'zuidoosten', 'zuiden', 'zuidwesten', 'westen', 'noordwesten'];
 export const streek = d => STREEK[Math.round(d / 45) % 8];
 
-// c: als in core.js, plus wolk(t) => (hoogte, lat, lon) => 0..1, weer(hoogte, t, plek), mist(t, hoogte, plek), bos en luw per piste. Alles mag null zijn.
+// c: als in core.js, plus wolk(t) => (hoogte, lat, lon) => 0..1, weer(hoogte, t, plek), mist(t, hoogte, plek), bos en luw per piste. Alles mag null zijn. grijs: geen weerbericht, en de webcam ziet wolken.
 export function maakGebieden(net) {
   return GEBIED.map((nm, g) => {
     const p = net.trails.map((t, i) => i).filter(i => gebiedVan(net, net.trails[i]) === g), in_ = new Set(p.flatMap(i => [net.trails[i].a, net.trails[i].b]));
@@ -41,7 +41,7 @@ export function toestand(net, G, t, c) {
     if (!c.done.has(q.id)) nieuw += q.len; if (c.st.trail[i] !== 'unknown') weet += q.len;
   }
   if (!len) return null; const n = v => v / len, L = c.luw && w?.van != null ? n(luw) : null, v = w?.wind8 == null ? null : w.wind8 * WEEG.wind * (1 - WEEG.luw * (L ?? 0));
-  return { t, len, weet: n(weet), geo: zonOk ? n(geo) : null, zon: zonOk ? n(clOk ? echt : geo) : null, wolk: clOk ? n(cl) : null, bos: c.bos ? n(bos) : null, luw: L, wind: v, stoot: w?.wind ?? null, van: w?.van ?? null, T: w?.T ?? null, voelt: voelt(w?.T, v),
+  return { t, len, weet: n(weet), geo: zonOk ? n(geo) : null, zon: zonOk && (clOk || !c.grijs) ? n(clOk ? echt : geo) : null, wolk: clOk ? n(cl) : null, bos: c.bos ? n(bos) : null, luw: L, wind: v, stoot: w?.wind ?? null, van: w?.van ?? null, T: w?.T ?? null, voelt: voelt(w?.T, v),
     neer: w?.P ?? null, natT: w?.T, vers: w?.fresh ?? null, sneeuw: w ? C.snow(w, zonOk ? n(geo) : null, t) : null, mist: c.mist?.(t, G.ele, G.plek) ?? null, nieuw: n(nieuw) };
 }
 const zonnig = x => x.geo >= .5 && (x.wolk == null || x.wolk <= .6);

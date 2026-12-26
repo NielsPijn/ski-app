@@ -1,5 +1,6 @@
 # Draait van november tot en met april. GitHub zet geplande taken uit na 60 dagen zonder activiteit: staat hij uit bij het begin van een nieuw seizoen, zet hem dan aan met Actions, Webcam, Enable workflow.
-# Leest overdag elke 20 minuten de webcam uit (tools/webcam.py) en zet alleen de uitkomst in de branch metingen. Uitzetten: Actions, Webcam, Disable workflow.
+# Leest overdag elke 20 minuten de webcam (tools/webcam.py) en de open liften en pistes (tools/liftstand.py) uit en zet alleen de uitkomst in de branch metingen.
+# Daar staat ook logboek.csv: per ronde wat de webcam zag en welke liften dicht waren, het hele seizoen. Daarmee is later na te rekenen of het weerbericht en de app klopten. Uitzetten: Actions, Webcam, Disable workflow.
 # GitHub slaat geplande starts over (op 26-12-2026 alle van de ochtend). Daarom blijft één start tot 6 uur draaien. Zelf starten: Actions, Webcam, Run workflow.
 name: Webcam
 on:
@@ -14,16 +15,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install --quiet pillow numpy
-      - env: { ALTIJD: "${{ github.event_name == 'workflow_dispatch' }}" }                 # met de hand gestart: ook buiten skitijd één beeld, om te testen
+      - env: { ALTIJD: "${{ github.event_name == 'workflow_dispatch' }}", REPO: "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" }     # met de hand gestart: ook buiten skitijd één ronde, om te testen
         run: |
           mkdir uit && cd uit && git init -q -b metingen
-          curl -sf "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/metingen/webcam.json" -o webcam.json || rm -f webcam.json
+          s=0; git ls-remote --exit-code --heads "$REPO" metingen > /dev/null || s=$?            # 2 = de branch bestaat nog niet
+          if [ $s = 0 ]; then git fetch -q --depth 1 "$REPO" metingen; git checkout -q FETCH_HEAD -- .; elif [ $s != 2 ]; then exit 1; fi    # lukt ophalen niet, stop dan: anders zou het logboek leeg terugkomen
           ronde() {
-            python3 ../tools/webcam.py webcam.json || return 1
-            [ -f webcam.json ] || return 0
+            a=0; python3 ../tools/webcam.py webcam.json || a=1
+            b=0; python3 ../tools/liftstand.py stand.json || b=1                             # hapert de een, dan gaat de ander gewoon door
+            [ $a = 0 ] || [ $b = 0 ] || return 1
+            [ -n "$(ls)" ] || return 0
             git update-ref -d HEAD                                                           # altijd één commit in metingen, geen geschiedenis
-            git add webcam.json && git -c user.name=webcam -c user.email=webcam@users.noreply.github.com commit -qm "Webcam uitgelezen" || return 1
-            git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" metingen
+            git add -A && git -c user.name=webcam -c user.email=webcam@users.noreply.github.com commit -qm "Uitgelezen" || return 1
+            git push -qf "$REPO" metingen
           }
           goed=0
           while :; do
