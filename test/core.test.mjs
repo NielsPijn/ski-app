@@ -173,14 +173,31 @@ test('gebieden: wind, sneeuwval en bos maken verschil', () => {
   const m = waar('Flying Mozart 2', 660, { ...vlak, mist: () => true }); assert(m.goed.every(o => o.zicht <= .11), 'in mist helpt bos niet');
   assert.equal(B.streek(315), 'noordwesten'); assert.equal(B.streek(359), 'noorden'); assert(Math.abs(B.voelt(-10, 30) + 19.5) < .5); assert.equal(B.voelt(-10, null), null);
 });
-test('gebieden: wat niet bekend is blijft null en telt niet mee', () => {
+test('gebieden: wat niet bekend is blijft null en verandert de volgorde niet', () => {
   const o = waar('Achterjet', 660, { weer: () => null, wolk: null, mist: () => null, bos: null, luw: null }).goed[0]; for (const k of ['wolk', 'wind', 'stoot', 'voelt', 'zicht', 'mist', 'luw', 'bos', 'sneeuw']) assert.equal(o[k], null, k); assert(o.cijfer > 0 && Number.isFinite(o.cijfer));
+  const niets = { weer: () => null, mist: () => null, bos: null, luw: null, sun: i => gb(i) === SHU ? .95 : .45 }, verschil = x => { const c = gc(640, x, net.base.Alpendorf), g = B.waarheen(net, GG, net.base.Alpendorf, 640, c, new Set()).goed, w = n => g.find(o => o.G.g === n).waarde; return w(SHU) - w(0); };
+  assert(Math.abs(verschil(niets) - verschil({ ...niets, weer: weer(), mist: () => false })) < .06, 'zonder weerbericht weegt zon niet ineens zwaarder dan de reistijd'); assert(verschil(niets) < 0, 'dus geen 75 minuten reizen voor zon waarvan je niet weet of hij doorkomt');
   const z = waar('Achterjet', 660, { sun: () => null }).goed[0]; assert.equal(z.zon, null); assert.equal(z.zonT, null);
 });
 test('gebieden: niets voorstellen dat dicht is of waar je niet meer van terugkomt', () => {
   const dicht = { lift: openAll.lift, trail: net.trails.map((_, i) => gb(i) === WAG ? 'closed' : 'open') }; assert(waar('Achterjet', 660, { st: dicht }).af.some(x => x.G.g === WAG && x.waarom === 'dicht'));
   const geenLink = { trail: openAll.trail, lift: net.lifts.map(l => l.nm === 'G-Link' ? 'closed' : 'open') }; assert(waar('Gernkogelbahn', 660, { st: geenLink }).af.some(x => x.G.g === SHU && x.waarom === 'weg'), 'zonder G-Link kom je niet op de Shuttleberg');
   for (const t of [780, 840, 870, 900, 930]) for (const nm of ['Achterjet', 'Flying Mozart 2', 'Hirschkogelbahn']) for (const thuis of [net.base.Alpendorf, net.base.Flachau]) { const r = waar(nm, t, {}, thuis); for (const o of r.goed) if (!o.hier) assert(r.c.late[o.r.n] >= o.t0 + 30, `${nm} ${t} ${o.G.nm}`); }
+});
+test('de dag in het kort: reistijd telt mee, en verkassen alleen als het duidelijk beter is', () => {
+  const kort = (dorp, delen, x) => { const c = gc(600, x, net.base[dorp]); return { c, D: B.dag(net, GG, net.base[dorp], delen, c, new Set()) }; }, N = [['Nu', 660]], hele = [['Ochtend', 600, 510], ['Middag', 840, 600]], gelijk = { sun: () => .6 };
+  for (const [dorp, g] of [['Alpendorf', 0], ['Flachau', FLA], ['Wagrain', WAG]]) { const { D } = kort(dorp, N, gelijk), o = D[0].o; assert([g, WAG === g ? 1 : g].includes(o.G.g), `overal even goed vanuit ${dorp}: dichtbij, niet ${o.G.nm}`); assert(o.r.min < 15 && D[0].vanaf === null); }
+  const ver = kort('Alpendorf', N, { sun: i => gb(i) === SHU ? .7 : .6 }).D[0]; assert.notEqual(ver.o.G.g, SHU, 'een beetje meer zon is een uur reizen niet waard');
+  const blijf = kort('Flachau', hele, gelijk).D; assert.equal(blijf.length, 2); assert.equal(blijf[1].o.G, blijf[0].o.G); assert.equal(blijf[1].vanaf, blijf[0].o.G); assert.equal(blijf[1].ook, null, 'blijven is één advies');
+  const zon = kort('Flachau', hele, { sun: (i, t) => gb(i) === FLA ? (t < 780 ? .9 : .05) : gb(i) === WAG ? (t < 780 ? .3 : .9) : .1 }).D; assert.deepEqual(zon.map(x => x.o.G.g), [FLA, WAG], "'s middags de zon achterna"); assert(zon[1].o.r.min > 0 && zon[1].o.r.min < 30, 'met de reistijd vanaf het gebied van de ochtend');
+  const { c, D } = kort('Alpendorf', [['Nu', 900]], {}); for (const x of D) assert(c.late[x.o.r.n] >= x.o.t0 + 30, 'nooit ergens heen waar je niet meer van terugkomt');
+});
+test('tweede weerbericht: zelfde vorm, zelfde uur, en onbekend blijft onbekend', () => {
+  const uur = (h, T, mm) => ({ time: `2026-12-26T${String(h).padStart(2, '0')}:00:00Z`, data: { instant: { details: { air_temperature: T, cloud_area_fraction: h * 5, wind_speed: 3 } }, ...(mm == null ? {} : { next_1_hours: { details: { precipitation_amount: mm } } }) } });
+  const w = C.metWeer([{ properties: { timeseries: [uur(9, -1, .5), uur(10, -2, 1), uur(11, -3, 0), uur(12, -4)] } }, { properties: { timeseries: [uur(10, -5, 2), uur(11, -6, 0)] } }]);
+  assert.deepEqual(w[0], { time: ['2026-12-26T11:00', '2026-12-26T12:00'], T: [-2, -3], P: [null, 1], c: [50, 55], g: [null, null], h: [null, null], d: [null, null] }, 'plaatselijke tijd, en neerslag bij het uur dat voorbij is'); assert.deepEqual(w[1].time, w[0].time);
+  assert.equal(C.metWeer([{ properties: { timeseries: [{ ...uur(9, 1, 0), time: '2027-07-01T09:00:00Z' }] } }])[0].time[0], '2027-07-01T11:00', 'zomertijd'); assert.throws(() => C.metWeer([{ properties: { timeseries: [] } }]));
+  const v = { T: -5, P: 0, cloud: .2 }; assert.equal(C.snow({ ...v, fresh: null, rain: null, melt: null }, .5, 660), null, 'niet bekend hoeveel er viel: geen oordeel over de sneeuw'); assert(C.snow({ ...v, fresh: 0, rain: 0, melt: false }, .5, 660)); assert.equal(C.snow({ ...v, T: 3, fresh: null }, .5, 660).label, 'papperig', 'warm is warm');
 });
 
 test('offline: alles staat in sw.js en de versie hoort bij de inhoud', () => {
