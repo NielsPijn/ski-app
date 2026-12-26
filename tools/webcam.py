@@ -36,6 +36,8 @@ def main():
     beeld = tijd.strftime('%Y-%m-%dT%H:%M:%SZ'); dag = tijd.astimezone(WENEN).date()
     if datetime.now(timezone.utc) - tijd > timedelta(hours=1): return print('beeld is oud, niets veranderd', beeld)      # camera hapert: dan liever niets dan iets ouds
     reeks = [x for x in oud.get('reeks', []) if x['beeld'] != beeld and datetime.fromisoformat(x['beeld'].replace('Z', '+00:00')).astimezone(WENEN).date() == dag]
-    reeks.append({'beeld': beeld, **lees(Image.open(io.BytesIO(data)))})
+    reeks.append({'beeld': beeld, **lees(Image.open(io.BytesIO(data)))}); nieuw = all(x['beeld'] != beeld for x in oud.get('reeks', []))
+    if nieuw:
+        with uit.with_name('logboek.csv').open('a') as f: f.write(f"{tijd.astimezone(WENEN).isoformat()},webcam,{reeks[-1]['weer']}\n")      # blijft het hele seizoen staan, reeks alleen vandaag
     uit.write_text(json.dumps({'bron': 'Panomax, bergstation Flying Mozart 2', 'reeks': reeks}, ensure_ascii=False)); print(reeks[-1])
 if __name__ == '__main__': main()

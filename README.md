@@ -34,7 +34,8 @@ Een ander tijdstip bekijken: `?nu=2026-12-28T12:00:00%2B01:00` achter de link.
 |---|---|---|
 | Pistes, liften, hutten (`data/net.json`) | © OpenStreetMap contributors, OpenSkiData, via [SlopePlan open data](https://github.com/srgal/slopeplan-data) | ODbL 1.0 |
 | Bediening, eten, prijs, muziek en tijden van hutten | sites van de hutten, toeristenbureaus en hüttengidsen, per hut vermeld in `tools/build_data.py` | losse feiten, in eigen woorden |
-| Liftstand en liftgeschiedenis | [LiftRadar](https://liftradar.eu) | CC BY 4.0 |
+| Liftstand | [snow-space.com](https://www.snow-space.com/openlifts), elke 20 minuten uitgelezen door `tools/liftstand.py` | losse feiten |
+| Liftstand (reserve) en liftgeschiedenis | [LiftRadar](https://liftradar.eu) | CC BY 4.0 |
 | Weer | [Open-Meteo](https://open-meteo.com) | CC BY 4.0, gratis voor niet-commercieel gebruik |
 | Hoogtemodel | Terrain Tiles (Mapzen) op AWS | zie de bronvermelding daar |
 | Kaartbibliotheek (`vendor/`) | Leaflet 1.9.4 | BSD-2 |

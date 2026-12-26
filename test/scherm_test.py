@@ -26,7 +26,7 @@ def weather(cloud=20, base=-1, plekken=None, wind=(22, 15, 315), val=None):
     return [{'hourly': {'time': tm, 'temperature_2m': [base - (e - 900) / 150 + 3 * math.sin((i % 24 - 8) / 24 * 6.28) for i in range(len(tm))], 'precipitation': [val if val is not None else .4 if i < 40 else 0 for i in range(len(tm))], 'cloud_cover': [c] * len(tm), 'wind_gusts_10m': [wind[0]] * len(tm), **({'wind_speed_800hPa': [wind[1]] * len(tm), 'wind_direction_800hPa': [wind[2]] * len(tm)} if len(wind) > 1 else {})}} for e, c in zip((900, 1350, 1800) + (1500,) * 5, [cloud] * 3 + (plekken or [cloud] * 5))]
 cam = lambda weer, uur, dal=False: {'reeks': [{'beeld': f'2026-12-28T{uur}:00Z', 'weer': weer, 'dalmist': dal}]}
 class World:
-    def __init__(s): s.status = status; s.weather = weather(); s.camera = None; s.offline = False; s.asked = []; s.oud = False
+    def __init__(s): s.status = status; s.weather = weather(); s.camera = None; s.stand = None; s.offline = False; s.asked = []; s.oud = False
     def __call__(s, r):
         u, H = r.request.url, {'access-control-allow-origin': '*'}
         if u.startswith('http://127.0.0.1'): return r.continue_()
@@ -35,6 +35,7 @@ class World:
         if m := re.search(r'terrarium/12/(\d+)/(\d+)', u): return r.fulfill(body=tile(int(m[1]), int(m[2])), content_type='image/png', headers=H)
         if '/history/' in u: return r.fulfill(json=history if 'snow-space' in u else {'lifts': [], 'changes': {'time': [], 'lift': [], 'status': []}}, headers=H)
         if 'liftradar.eu' in u: return r.fulfill(json=s.status, headers=H) if 'snow-space' in u else r.fulfill(status=404, headers=H)
+        if u.endswith('/stand.json'): return r.fulfill(json=s.stand, headers=H) if s.stand else r.fulfill(status=404, headers=H)
         if 'githubusercontent' in u: return r.fulfill(json=s.camera, headers=H) if s.camera else r.fulfill(status=404, headers=H)
         if 'open-meteo' in u and s.oud and '800hPa' in u: return r.fulfill(status=400, json={'error': True}, headers=H)
         if 'open-meteo' in u: return r.fulfill(json=s.weather, headers=H)
@@ -177,5 +178,12 @@ with sync_playwright() as p:
     pg, t, w = waar('07:15', None, weather(100, -8, wind=(75, 60, 315), val=.5)); shot(pg, '35-ochtend'); ok('in het kort' in t and 'Ochtend' in t and 'Middag' in t and 'cm sneeuw verwacht' in t, 'voor de liften open zijn: de dag in het kort'); pg.close()
     pg, t, w = waar('13:00', 'Starjet 3', weather(20, wind=(60,)), oud=True); ok('waar het waait' in t and 'Weet ik niet' in t and 'uit de wind' not in t, 'kent de weerdienst de windrichting niet, dan zegt de app dat'); pg.close()
     w = World(); w.status = allopen; w.weather = []; pg = page(w, '2026-12-28T13:00:00%2B01:00'); done(pg); ok('Geen weerbericht' in pg.locator('#nu').inner_text(), 'dag zonder weerbericht'); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Starjet 3'); pg.wait_for_selector('.doel'); t = pg.locator('.doel').inner_text(); ok('Weet ik niet: wolken' in t and 'zon tot' not in t.replace('bij een heldere lucht', '') or 'bij een heldere lucht' in t, 'zonder weerbericht geen belofte over zon'); ok(not pg.errors, f'geen fouten {pg.errors}'); pg.close()
+    # 13. de stand van het skigebied zelf gaat voor als hij nieuwer is, en zonder weerbericht belooft de app geen zon bij mist
+    eigen_stand = lambda tijd: {'fetched_at': f'2026-12-28T{tijd}:00+01:00', 'lifts': [{'name': 'Strassalmbahn', 'status': 'open'}], 'slopes': []}
+    for tijd, stand, woord in (('10:50', '10:50', 'Open'), ('08:00', '09:41', 'Dicht')):
+        w = World(); w.status = {**status, 'fetched_at': '2026-12-28T09:41:00.123456+01:00'}; w.stand = eigen_stand(tijd); pg = page(w, '2026-12-28T11:00:00%2B01:00'); done(pg); pg.wait_for_timeout(300); pg.evaluate("window.__lift(window.__pw.net.lifts.findIndex(l => l.nm === 'Strassalmbahn'))"); t = pg.locator('#blad').inner_text(); ok(f'{woord}, stand van vandaag {stand}' in t, f'stand van {tijd} tegen 09:41: {woord}, van {stand}')
+        ok(f'Liftstand van vandaag {stand}' in pg.locator('#nu').inner_text() and not pg.errors, f'ook onderaan {pg.errors}'); pg.close()
+    w = World(); w.status = allopen; w.weather = []; w.camera = cam('mist', '10:50'); pg = page(w, '2026-12-28T12:00:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); pg.wait_for_selector('.doel'); t = pg.locator('#nu').inner_text(); shot(pg, '36-mist-zonder-weerbericht')
+    ok('Vooral zon' not in t and 'Mist' in t and 'null' not in t and 'Geen weerbericht, wel de webcam' in t and not pg.errors, f'mist op de webcam en geen weerbericht: geen zon beloven {pg.errors}'); pg.close()
     b.close()
 print('schermtest geslaagd')

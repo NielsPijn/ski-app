@@ -38,7 +38,7 @@ test('liftstand van 13:41: vanaf elke open lift is er een weg terug naar elk dor
 });
 test('dalafdaling dicht: dan met de lift omlaag, maar nooit als gewone afdaling', () => {
   const st = { lift: openAll.lift, trail: net.trails.map(t => net.base.Alpendorf.includes(t.b) ? 'closed' : 'open') }, c = { st, allow: {} }, G = net.lifts[L('Gondel Alpendorf')], ski = C.latest(net, net.base.Alpendorf, c), down = C.latest(net, net.base.Alpendorf, { ...c, af: true });
-  assert.deepEqual(net.lifts.filter(l => l.af).map(l => l.nm).sort(), ['Achterjet', 'Flying Mozart 1', 'Flying Mozart 2', 'Gernkogelbahn', 'Gondel Alpendorf', 'Grafenbergbahn 1', 'Grafenbergbahn 2', 'Kogelalmbahn', 'Obergassalmbahn', 'Rote 8er 1', 'Rote 8er 2', 'Spacejet 1', 'Starjet 1', 'Starjet 2', 'Strassalmbahn'], 'zoals op snow-space.com');
+  assert.deepEqual(net.lifts.filter(l => l.af).map(l => l.nm).sort(), ['Achterjet', 'Champion Shuttle', 'Flying Mozart 1', 'Flying Mozart 2', 'Gernkogelbahn', 'Gondel Alpendorf', 'Grafenbergbahn 1', 'Grafenbergbahn 2', 'Kogelalmbahn', 'Obergassalmbahn', 'Rote 8er 1', 'Rote 8er 2', 'Spacejet 1', 'Starjet 1', 'Starjet 2', 'Strassalmbahn', 'Sunshine Shuttle'], 'zoals op snow-space.com en shuttleberg.com');
   for (const nm of ['Gondel Alpendorf', 'Achterjet', 'Flying Mozart 2']) { const s = net.lifts[L(nm)].s.at(-1); assert(ski[s] < 0 && down[s] > 14 * 60, nm); }
   const s = G.s.at(-1), P = C.paths(net, [s], { ...c, af: true }), p = P.to(net.base.Alpendorf.map(b => [P.D[b], b]).sort((a, b) => a[0] - b[0])[0][1]); log(C.steps(net, p).map(x => x.nm + (x.af ? ' omlaag' : ''))); assert(p.some(e => e.af) && Math.abs(C.leaveBy(net, p) - (16 * 60 - 6)) < 1, 'instappen vóór sluiting, met 6 minuten speling');
   // zoals LiftRadar het meldt: de hele piste met dat nummer dicht, tot boven toe
@@ -73,6 +73,17 @@ test('eigen melding geldt voor één piste en één kleur, niet voor gedeelde st
   const nameless = net.trails.filter(t => !t.no && !t.nm), st = C.readStatus(net, [file('')], { [C.runKey(nameless[0])]: 'closed' }); assert.equal(nameless.filter(t => st.trail[net.trails.indexOf(t)] === 'closed').length, 1);
 });
 test('begintijd: Alpendorf vanaf 8 januari om 08:00', () => { const g = L('Gondel Alpendorf'); assert.equal(C.hm(C.opens(net, g, '2026-12-27')), '08:30'); assert.equal(C.hm(C.opens(net, g, '2027-01-08')), '08:00'); assert.equal(C.hm(C.opens(net, L('Strassalmbahn'), '2027-01-08')), '09:00'); });
+test('sluiting: vanaf 1 februari een kwartier later, ook volgend seizoen, en de Shuttleberg-pistes eerder', () => {
+  for (const [d, t] of [['2026-12-26', '16:00'], ['2027-01-31', '16:00'], ['2027-02-01', '16:15'], ['2027-04-04', '16:15'], ['2027-12-04', '16:00'], ['2028-02-01', '16:15']]) assert.equal(C.hm(C.tijden(d, 'Alpendorf').close), t, d);
+  assert.equal(C.hm(C.tijden('2026-12-26', 'Kleinarl').eind), '16:30'); assert.equal(C.hm(C.tijden('2026-12-26', 'Wagrain').eind), '17:00');
+  const top = net.lifts[L('Achterjet')].s.at(-1), late = d => C.latest(net, home, { st: openAll, allow: all, ...C.tijden(d, 'Alpendorf') })[top]; assert.equal(Math.round(late('2027-02-10') - late('2027-01-10')), 15);
+});
+test('stand van het skigebied gaat voor als hij nieuwer is, en LiftRadar vult aan', () => {
+  const nieuw = { lifts: [{ name: 'Strassalmbahn', status: 'open' }], slopes: [{ name: '17 Abfahrt Flying Mozart', difficulty: 'intermediate', status: 'closed' }] }, i = L('Strassalmbahn'), g = L('G-Link'), p = net.trails.findIndex(t => t.k.length === 1 && t.k[0].startsWith('17 '));
+  const a = C.readStatus(net, [nieuw, today]), b = C.readStatus(net, [today, nieuw]), oud = C.readStatus(net, [today]);
+  assert.deepEqual([a.lift[i], b.lift[i], oud.lift[i]], ['open', 'closed', 'closed']); assert.equal(a.lift[g], oud.lift[g]); assert.equal(a.trail[p], 'closed');
+  const zelfde = C.readStatus(net, [today, today]); assert.deepEqual(zelfde, oud, 'twee keer hetzelfde verandert niets');
+});
 test('terugweg: hoe verder weg, hoe eerder je weg moet', () => {
   const c = ctx(openAll, 600), v = b => Math.max(...net.base[b].map(i => c.late[i])); log('uiterste vertrek', Object.fromEntries(Object.keys(net.base).map(b => [b, C.hm(v(b))])));
   assert(v('Flachau') < v('Wagrain') && v('Wagrain') < RULES_CLOSE && v('Flachau') > 12 * 60 && v('Kleinarl') < v('Wagrain'));
