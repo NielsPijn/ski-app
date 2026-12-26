@@ -37,6 +37,7 @@ Een ander tijdstip bekijken: `?nu=2026-12-28T12:00:00%2B01:00` achter de link.
 | Liftstand | [snow-space.com](https://www.snow-space.com/openlifts), elke 20 minuten uitgelezen door `tools/liftstand.py` | losse feiten |
 | Liftstand (reserve) en liftgeschiedenis | [LiftRadar](https://liftradar.eu) | CC BY 4.0 |
 | Weer | [Open-Meteo](https://open-meteo.com) | CC BY 4.0, gratis voor niet-commercieel gebruik |
+| Weer (reserve) | [MET Norway](https://api.met.no) | CC BY 4.0 |
 | Hoogtemodel | Terrain Tiles (Mapzen) op AWS | zie de bronvermelding daar |
 | Kaartbibliotheek (`vendor/`) | Leaflet 1.9.4 | BSD-2 |
 

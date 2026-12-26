@@ -24,9 +24,11 @@ def tile(x, y):
 def weather(cloud=20, base=-1, plekken=None, wind=(22, 15, 315), val=None):
     t0 = datetime.date(2026, 12, 25); tm = [f'{t0 + datetime.timedelta(d)}T{h:02d}:00' for d in range(9) for h in range(24)]
     return [{'hourly': {'time': tm, 'temperature_2m': [base - (e - 900) / 150 + 3 * math.sin((i % 24 - 8) / 24 * 6.28) for i in range(len(tm))], 'precipitation': [val if val is not None else .4 if i < 40 else 0 for i in range(len(tm))], 'cloud_cover': [c] * len(tm), 'wind_gusts_10m': [wind[0]] * len(tm), **({'wind_speed_800hPa': [wind[1]] * len(tm), 'wind_direction_800hPa': [wind[2]] * len(tm)} if len(wind) > 1 else {})}} for e, c in zip((900, 1350, 1800) + (1500,) * 5, [cloud] * 3 + (plekken or [cloud] * 5))]
+def met(cloud=10, T=-4, uur=10):       # MET Norway begint bij het uur van nu, in UTC, en zegt niets over daarvoor
+    t0 = datetime.datetime(2026, 12, 28, uur); return {'properties': {'timeseries': [{'time': f'{t0 + datetime.timedelta(hours=i):%Y-%m-%dT%H:00:00Z}', 'data': {'instant': {'details': {'air_temperature': T, 'cloud_area_fraction': cloud, 'wind_speed': 4}}, 'next_1_hours': {'details': {'precipitation_amount': 0}}}} for i in range(50)]}}
 cam = lambda weer, uur, dal=False: {'reeks': [{'beeld': f'2026-12-28T{uur}:00Z', 'weer': weer, 'dalmist': dal}]}
 class World:
-    def __init__(s): s.status = status; s.weather = weather(); s.camera = None; s.stand = None; s.offline = False; s.asked = []; s.oud = False
+    def __init__(s): s.status = status; s.weather = weather(); s.camera = None; s.stand = None; s.offline = False; s.asked = []; s.oud = False; s.met = None
     def __call__(s, r):
         u, H = r.request.url, {'access-control-allow-origin': '*'}
         if u.startswith('http://127.0.0.1'): return r.continue_()
@@ -39,6 +41,7 @@ class World:
         if 'githubusercontent' in u: return r.fulfill(json=s.camera, headers=H) if s.camera else r.fulfill(status=404, headers=H)
         if 'open-meteo' in u and s.oud and '800hPa' in u: return r.fulfill(status=400, json={'error': True}, headers=H)
         if 'open-meteo' in u: return r.fulfill(json=s.weather, headers=H)
+        if 'api.met.no' in u and s.met: return r.fulfill(json=s.met, headers=H)
         r.abort()
 allopen = json.loads(json.dumps(status)); [x.__setitem__('status', 'open') for x in allopen['lifts'] + allopen['slopes']]
 def shot(pg, n):
@@ -144,12 +147,12 @@ with sync_playwright() as p:
     pg.click('#speel'); pg.wait_for_function("document.getElementById('klok').value === '16:30' && document.getElementById('speel').getAttribute('aria-label') === 'Speel de dag af'", timeout=20000); ok(True, 'de dag afspelen stopt vanzelf aan het eind')
     pg.click('[data-laag=boven]'); pg.wait_for_selector('#map img.leaflet-image-layer', timeout=10000); shot(pg, '25-van-boven'); a = pg.evaluate(PLEK, 'Achterjet'); ok(pg.locator('#map.voor').count() == 0 and pg.locator('#map canvas').count() == 1, 'de kaart van boven als laag'); pg.reload(); pg.wait_for_selector('#nu h1'); done(pg); pg.click('nav [data-tab=kaart]'); pg.wait_for_selector('#map img.leaflet-image-layer', timeout=15000); ok(pg.locator('[data-laag=boven]').get_attribute('aria-pressed') == 'true', 'de gekozen laag blijft bewaard'); pg.click('[data-laag=voor]'); pg.wait_for_selector('#map.voor', timeout=20000); ok(pg.locator('#map img.leaflet-image-layer').count() == 0 and not pg.errors, f'en terug {pg.errors}'); pg.close()
     # 10. webcam: telt met het tijdstip van het beeld, en alleen als het vers is
-    def met(c, wolk=20, lift='Flying Mozart 2'):
+    def beeld_en(c, wolk=20, lift='Flying Mozart 2'):
         w = World(); w.status = allopen; w.weather = weather(wolk); w.camera = c; pg = page(w, '2026-12-28T11:00:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click(f'#blad >> text={lift}'); pg.wait_for_timeout(200); return pg, pg.locator('#nu').inner_text()
-    pg, t = met(cam('mist', '09:50')); shot(pg, '26-webcam-mist'); ok('Mist of lage wolken op de berg' in t and 'webcam 10:50' in t and 'Bewolkt, weinig zon' in t, 'webcam ziet mist: dan geen verhaal over zon, ook al zegt het weerbericht van wel'); ok('% zon' not in t and 'Volop zon' not in t, 'ook niet bij de lagere pistes'); pg.close()
-    pg, t = met(cam('mist', '09:50'), 100, 'Powder Shuttle'); shot(pg, '26b-mist-verderop'); ok('Shuttleberg' in t and 'Misschien mist' in t, 'mist bij de webcam is verderop een misschien'); ok('Vanaf ongeveer' not in t, 'een beeld dat vervalt maakt een andere kant niet beter'); pg.close()
-    pg, t = met(cam('zon', '09:50', True), 95); shot(pg, '27-webcam-zon'); ok('Zon op de berg, mist in het dal' in t and '% zon' in t + ' % zon' * ('Volop zon' in t) and 'volgens het weerbericht' not in t, 'webcam ziet zon boven de mist'); ok(not pg.errors, f'geen fouten {pg.errors}'); pg.close()
-    pg, t = met(cam('zon', '08:30'), 95); ok('webcam' not in t and 'Bewolkt' in t and 'volgens het weerbericht' in t.lower(), 'een beeld van anderhalf uur oud telt niet meer'); pg.close()
+    pg, t = beeld_en(cam('mist', '09:50')); shot(pg, '26-webcam-mist'); ok('Mist of lage wolken op de berg' in t and 'webcam 10:50' in t and 'Bewolkt, weinig zon' in t, 'webcam ziet mist: dan geen verhaal over zon, ook al zegt het weerbericht van wel'); ok('% zon' not in t and 'Volop zon' not in t, 'ook niet bij de lagere pistes'); pg.close()
+    pg, t = beeld_en(cam('mist', '09:50'), 100, 'Powder Shuttle'); shot(pg, '26b-mist-verderop'); ok('Shuttleberg' in t and 'Misschien mist' in t, 'mist bij de webcam is verderop een misschien'); ok('Vanaf ongeveer' not in t, 'een beeld dat vervalt maakt een andere kant niet beter'); pg.close()
+    pg, t = beeld_en(cam('zon', '09:50', True), 95); shot(pg, '27-webcam-zon'); ok('Zon op de berg, mist in het dal' in t and '% zon' in t + ' % zon' * ('Volop zon' in t) and 'volgens het weerbericht' not in t, 'webcam ziet zon boven de mist'); ok(not pg.errors, f'geen fouten {pg.errors}'); pg.close()
+    pg, t = beeld_en(cam('zon', '08:30'), 95); ok('webcam' not in t and 'Bewolkt' in t and 'volgens het weerbericht' in t.lower(), 'een beeld van anderhalf uur oud telt niet meer'); pg.close()
     # 11. wolken op de kaart: plaatselijk, met de schuif mee, en vergeleken met de webcam
     def kaart(c, wolk=20, plekken=None):
         w = World(); w.status = allopen; w.weather = weather(wolk, plekken=plekken); w.camera = c; pg = page(w, '2026-12-28T11:00:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Flying Mozart 2'); pg.click('nav [data-tab=kaart]'); pg.wait_for_selector('#map.voor', timeout=20000); pg.wait_for_timeout(300); return pg
@@ -187,5 +190,15 @@ with sync_playwright() as p:
         ok(f'Liftstand van vandaag {stand}' in pg.locator('#nu').inner_text() and not pg.errors, f'ook onderaan {pg.errors}'); pg.close()
     w = World(); w.status = allopen; w.weather = []; w.camera = cam('mist', '10:50'); pg = page(w, '2026-12-28T12:00:00%2B01:00'); done(pg); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Buchaubahn'); pg.wait_for_selector('.doel'); t = pg.locator('#nu').inner_text(); shot(pg, '36-mist-zonder-weerbericht')
     ok('Vooral zon' not in t and 'Mist' in t and 'null' not in t and 'Geen weerbericht, wel de webcam' in t and not pg.errors, f'mist op de webcam en geen weerbericht: geen zon beloven {pg.errors}'); pg.close()
-    b.close()
+    # 14. startscherm: vanaf je slaapplek, met reistijd. En een tweede weerbericht als Open-Meteo niet antwoordt
+    for breed, dorp in ((320, 'Alpendorf'), (390, 'Kleinarl')):
+        w = World(); w.status = allopen; pg = page(w, '2026-12-28T10:30:00%2B01:00'); done(pg); pg.evaluate(f"(localStorage.setItem('pw-base', JSON.stringify('{dorp}')), localStorage.removeItem('pw-weer'))"); w.weather = []; w.met = met(uur=9); pg.set_viewport_size({'width': breed, 'height': 844}); pg.reload(); done(pg); pg.wait_for_function('window.__pw.wxMet'); pg.wait_for_timeout(300); t = pg.locator('#nu').inner_text(); shot(pg, f'37-start-{breed}')
+        ok(f'Nu, vanaf {dorp}' in t and re.search(r'Ongeveer \d+( of \d+)? min reizen, zonder rijen', t), f'startscherm zegt vanaf waar en hoe lang: {dorp}'); ok(pg.evaluate(KNEL)[0] <= 0 and len(pg.evaluate(KNEL)) == 1, f'past op {breed} px'); ok('Weer van MET Norway' in t and '10% bewolkt' in t and 'null' not in t and 'NaN' not in t, 'tweede weerbericht, met de naam erbij')
+        ok(len([u for u in w.asked if 'api.met.no' in u]) == 8, 'één keer opgehaald voor acht plekken')
+        pg.click('nav [data-tab=meer]'); t = pg.locator('#meer').inner_text(); shot(pg, f'38-meer-{breed}'); ok('km/u' not in pg.locator('.cijfers').inner_text() and 'cm' not in pg.locator('.cijfers').inner_text() and 'komt van MET Norway' in t, 'geen 0 km/u of 0 cm als het onbekend is')
+        pg.click('nav [data-tab=nu]'); pg.click('#nu [data-kies]'); pg.click('#blad >> text=Flying Mozart 2'); pg.wait_for_selector('.doel'); t = pg.locator('.doel').inner_text(); ok('waar het waait' in t and 'hoeveel sneeuw er viel' in t and not pg.errors, f'en zegt wat hij dan niet weet {pg.errors}'); pg.close()
+    w = World(); w.status = allopen; w.met = met(); pg = page(w, '2026-12-28T11:00:00%2B01:00'); done(pg); pg.wait_for_function('window.__pw.wx'); ok(not any('api.met.no' in u for u in w.asked) and 'MET' not in pg.locator('#nu').inner_text(), 'antwoordt Open-Meteo, dan vraagt de app niets aan MET Norway')
+    w.weather = []; oud = "u => { const o = JSON.parse(localStorage['pw-weer']); o.t = Date.now() - u * 36e5; localStorage['pw-weer'] = JSON.stringify(o); }"
+    for u, m in ((3, False), (7, True)): pg.evaluate(oud, u); pg.reload(); done(pg); pg.wait_for_function('window.__pw.err.weer' if not m else 'window.__pw.wxMet'); pg.wait_for_timeout(300); ok(any('api.met.no' in x for x in w.asked) == m and pg.evaluate('window.__pw.wxMet') == m, f'een bericht van Open-Meteo van {u} uur oud: {"liever MET Norway" if m else "nog goed genoeg"}')
+    pg.close(); b.close()
 print('schermtest geslaagd')

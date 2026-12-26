@@ -1,5 +1,5 @@
 // Waar is het goed? Vijf gebieden, beoordeeld op het moment dat je er aankomt en het uur daarna. Zuivere functies, geen scherm.
-// Wat de app niet weet, is null en telt niet mee. Het wordt nooit ingevuld met een gok.
+// Wat de app niet weet, is null en staat zo op het scherm. In het cijfer telt het als gemiddeld, voor elk gebied gelijk: zou je het weglaten, dan gaat de rest zwaarder wegen en stuurt hij je zonder weerbericht te ver weg.
 import * as C from './core.js';
 
 export const GEBIED = ['Alpendorf', 'Grafenberg', 'Kant van Wagrain', 'Kant van Flachau', 'Shuttleberg'];
@@ -53,7 +53,7 @@ export function zonTot(net, G, t0, c) {
 }
 // Voor de staafjes: welk deel van de pistes heeft zon, per half uur van 9:00 tot 16:00, wolken meegerekend als die bekend zijn
 export const zonUren = (net, G, c) => Array.from({ length: 14 }, (_, k) => 540 + k * 30).map(t => { const x = toestand(net, G, t, c); return [t, x?.zon ?? null, x?.wolk == null]; });
-// Het gemiddelde over het uur na aankomst, met een cijfer van 0 tot 1 over wat bekend is
+// Het gemiddelde over het uur na aankomst, met een cijfer van 0 tot 1
 export function beoordeel(net, G, t0, c, focus = new Set()) {
   const S = [0, 30, 60].map(d => t0 + d).filter((t, i) => !i || t <= 960).map(t => toestand(net, G, t, c)).filter(Boolean); if (!S.length) return null;
   const gem = k => { const v = S.map(x => x[k]); return v.some(x => x == null) ? null : v.reduce((a, b) => a + b, 0) / v.length; }, x = { ...S[0] };
@@ -63,8 +63,8 @@ export function beoordeel(net, G, t0, c, focus = new Set()) {
   // slecht zicht: mist of sneeuwval. Bomen geven houvast in sneeuwval, in mist nauwelijks
   const val = x.neer == null ? null : klem(x.neer / 1.5), zicht = val == null && x.mist == null ? null : 1 - Math.max(x.mist ? .9 : 0, (val ?? 0) * (1 - .7 * (x.bos ?? 0)));
   const V = { zon: x.zon, sneeuw: x.sneeuw ? x.sneeuw.q / 10 : null, rustig: q.length ? 1 - q.reduce((a, b) => a + b[0], 0) / q.length / 2 : null, nieuw: c.done.size ? x.nieuw : null, zicht, kou: x.voelt == null ? null : 1 - klem((-6 - x.voelt) / 16) };
-  const W = { zon: 2, sneeuw: .8, rustig: .5, nieuw: .3, zicht: .9, kou: .6 }; let s = 0, n = 0; for (const k in W) if (V[k] != null) { const g = W[k] * (focus.has(k) ? 4 : 1); s += g * V[k]; n += g; }
-  return { ...x, G, t0, zicht, cijfer: n ? s / n + .05 * klem(x.len / 15000) - .1 * (1 - x.weet) : 0 };
+  const W = { zon: 2, sneeuw: .8, rustig: .5, nieuw: .3, zicht: .9, kou: .6 }; let s = 0, n = 0; for (const k in W) if (V[k] != null || k !== 'nieuw') { const g = W[k] * (focus.has(k) ? 4 : 1); s += g * (V[k] ?? .5); n += g; }
+  return { ...x, G, t0, zicht, cijfer: s / n + .05 * klem(x.len / 15000) - .1 * (1 - x.weet) };
 }
 // Je blijft nu hier. Is het later op de dag ergens anders duidelijk beter? Kijkt een half uur tot 2,5 uur vooruit. Geeft het moment en het gebied, of null
 export function straks(net, GG, start, t, c, focus, hier) {
@@ -73,8 +73,9 @@ export function straks(net, GG, start, t, c, focus, hier) {
   return null;
 }
 // Waar kom je in een gebied binnen, en hoe lang ben je onderweg?
-export function reis(net, start, G, c) {
-  const P = C.paths(net, start, c, { cost: C.gentle(net) }), in_ = G.p.filter(i => c.st.trail[i] !== 'closed' && c.allow[net.trails[i].d] !== false && net.trails[i].len >= 300); let b = null;
+const wegen = (net, start, c) => C.paths(net, start, c, { cost: C.gentle(net) });
+export function reis(net, start, G, c, P = wegen(net, start, c)) {
+  const in_ = G.p.filter(i => c.st.trail[i] !== 'closed' && c.allow[net.trails[i].d] !== false && net.trails[i].len >= 300); let b = null;
   for (const i of in_) { const n = net.trails[i].a; if (P.D[n] < Infinity && (!b || P.D[n] < P.D[b.n])) b = { n }; }
   return b && { ...b, min: P.T[b.n], pad: P.to(b.n) };
 }
@@ -91,4 +92,21 @@ export function waarheen(net, GG, start, t, c, focus) {
   goed.sort((a, b) => b.waarde - a.waarde);
   const hier = goed.find(o => o.hier), blijf = !!hier && goed[0].waarde - hier.waarde < WEEG.beter; if (blijf) { goed.splice(goed.indexOf(hier), 1); goed.unshift(hier); }
   return { goed, af, blijf };
+}
+// De dag in het kort, als we niet weten waar je bent. Het eerste dagdeel rekent vanaf je slaapplek, elk volgend dagdeel vanaf het gebied van daarvoor.
+// Waar je dan in dat gebied staat weten we niet: de reistijd is de middelste, gerekend vanaf de top van elke open lift.
+// delen: [naam, tijd, vertrek]. Zonder vertrek ga je nu weg, en geldt het cijfer voor als je aankomt. Met vertrek ben je er op die tijd, als je dat haalt.
+export function dag(net, GG, start, delen, c, focus) {
+  let van = null, vorig = null; const uit = [], midden = G => { const R = van.map(P => reis(net, null, G, c, P)).filter(Boolean).sort((a, b) => a.min - b.min); return R[R.length >> 1]; };
+  for (const [nm, t, weg] of delen) {
+    van ??= [wegen(net, start, c)]; let L = weg == null ? waarheen(net, GG, start, t, c, focus).goed : GG.map(G => {
+      const r = vorig?.G === G ? { ...vorig.r, min: 0, pad: [] } : midden(G); if (!r || weg + r.min > t + 30 || c.late && c.late[r.n] < t + 45) return null;
+      const o = beoordeel(net, G, t, c, focus); return o && { ...o, r, zonT: zonTot(net, G, t, c), waarde: o.cijfer - WEEG.min * r.min };
+    }).filter(Boolean).sort((a, b) => b.waarde - a.waarde);
+    const zelfde = vorig && L.find(o => o.G === vorig.G); if (zelfde && L[0].waarde - zelfde.waarde < WEEG.beter) L = [zelfde];      // verkassen alleen als het elders duidelijk beter is
+    if (!L.length) continue;
+    uit.push({ nm, o: L[0], ook: L[1] && L[0].waarde - L[1].waarde < .03 ? L[1] : null, vanaf: vorig?.G ?? null }); vorig = L[0];
+    const top = [...new Set(vorig.G.liften.filter(i => c.st.lift[i] !== 'closed' && net.lifts[i].ty !== 'sleep').map(i => net.lifts[i].s.at(-1)))]; van = (top.length ? top : [vorig.r.n]).map(n => wegen(net, [n], c));
+  }
+  return uit;
 }

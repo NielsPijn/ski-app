@@ -151,12 +151,22 @@ export function queue(net, i, c, t) {
   return { level: s >= 3 ? 2 : s >= 2 ? 1 : 0, why };
 }
 
+// ---------- tweede weerbericht ----------
+// Zet antwoorden van MET Norway (locationforecast) in de vorm die de app van Open-Meteo kent. Windstoten en de wind op hoogte geeft die dienst hier niet, en over gisteren zegt hij niets: dat blijft null.
+export function metWeer(list) {
+  const F = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }), R = list.map(j => j.properties.timeseries.filter(u => u.data.next_1_hours));
+  const van = R.map(r => r[0]?.time ?? '').sort().at(-1); if (!van || R.some(r => !r.length)) throw Error('weer');      // alle plekken laten beginnen bij hetzelfde uur
+  return R.map(r => { const U = r.filter(u => u.time >= van), d = U.map(u => u.data.instant.details), leeg = U.map(() => null);
+    return { time: U.map(u => F.format(new Date(u.time)).replace(' ', 'T')), T: d.map(x => x.air_temperature ?? null), P: U.map((u, i) => i ? U[i - 1].data.next_1_hours.details?.precipitation_amount ?? null : null), c: d.map(x => x.cloud_area_fraction ?? null), g: leeg, h: leeg, d: leeg }; });   // neerslag hoort bij Open-Meteo bij het uur dat voorbij is, hier bij het uur dat komt
+}
+
 // ---------- sneeuw (vuistregel) ----------
 export function snow(w, sun, t) {
   if (!w || w.T == null) return null;                                                        // alleen een webcambeeld zegt niets over de sneeuw
   const surf = w.T + 7 * (sun ?? .5) * (1 - .8 * w.cloud);
   if (w.P > .2 && w.T > 1) return { label: 'nat door regen', q: 2 };
   if (surf > 1.5) return { label: 'papperig', q: 4 };
+  if (w.fresh == null) return null;                                                           // viel er sneeuw, of dooide het? Dan zegt de temperatuur alleen niet genoeg
   if (w.fresh >= 10 && surf < 0) return { label: 'verse sneeuw', q: 9 };
   if ((w.melt || w.rain > 1) && w.T < -1) return { label: 'hard, kans op ijs', q: 3 };
   if (w.fresh >= 3) return { label: 'zacht', q: 8 };
