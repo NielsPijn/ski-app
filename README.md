@@ -3,8 +3,8 @@
 Web-app voor Snow Space Salzburg (Flachau, Wagrain, St. Johann-Alpendorf) en Shuttleberg. Je zit in de lift en wilt weten: waar nu heen?
 
 - **Nu**: hooguit drie afdalingen vanaf je lift, met de reden erbij (zon, sneeuw, kans op een rij, al gedaan).
-- **Lunch**: drie hutten die je kunt bereiken en die het best passen (bediening, zon, eten, afstand), de rest achter een knop. Bij elke hut staat de bron, en wat de app niet weet.
-- **Kaart**: pistes, open en dichte liften, zon en schaduw per half uur.
+- **Weer**: per kant van het gebied en per uur: zon, wolken, sneeuw of regen, en hoe goed het zicht op de toppen is. Met hoe laat het sneeuwt en hoeveel. Weet de app het niet, dan staat er een vraagteken.
+- **Kaart**: pistes, open en dichte liften, zon en schaduw per half uur, en waar het dan sneeuwt. Van dichtbij ook de hutten: tik erop voor wat bekend is, met de bron.
 - **Terugweg**: de app begint er pas over als de tijd krap wordt of een lift op de terugweg dicht is. Hij zegt er dan bij welke lift op die route dit seizoen weleens dicht stond. Is de afdaling naar het dal dicht, dan gaat de route met de lift omlaag.
 - **Wachttijden**: alleen in minuten als je ze zelf gemeten hebt. Kies op het tabblad Meer een GPX-bestand van een skidag.
 
@@ -38,6 +38,7 @@ Een ander tijdstip bekijken: `?nu=2026-12-28T12:00:00%2B01:00` achter de link.
 | Liftstand (reserve) en liftgeschiedenis | [LiftRadar](https://liftradar.eu) | CC BY 4.0 |
 | Weer | [Open-Meteo](https://open-meteo.com) | CC BY 4.0, gratis voor niet-commercieel gebruik |
 | Weer (reserve) | [MET Norway](https://api.met.no) | CC BY 4.0 |
+| Sneeuwval, regen en zicht | [GeoSphere Austria](https://data.hub.geosphere.at), `nwp-v2-1h-1km` en `nowcast-v1-15min-1km` | CC BY 4.0 |
 | Hoogtemodel | Terrain Tiles (Mapzen) op AWS | zie de bronvermelding daar |
 | Kaartbibliotheek (`vendor/`) | Leaflet 1.9.4 | BSD-2 |
 

@@ -1,4 +1,4 @@
-// Rekenkern: netwerk, liftstatus, afdalingen, terugweg, lunch. Geen scherm, geen netwerkverzoeken.
+// Rekenkern: netwerk, liftstatus, afdalingen, terugweg, hutten. Geen scherm, geen netwerkverzoeken.
 // Tijden zijn minuten na middernacht (Oostenrijkse tijd). Getest met: node test/core.test.mjs
 
 export const hm = m => { m = Math.round(m); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
@@ -11,7 +11,6 @@ export const RULES = {
   ski: 4.5, skiSlow: 3.2,                                   // m/s, gemiddeld inclusief korte stops
   wait: 2, waitSafe: 6,                                     // min per lift: routes en veilige terugweg
   warn: 30,                                                 // pas over de terugweg beginnen onder deze speling (min)
-  schnitzel: 20.5,                                          // euro, gemiddeld op een skihut volgens de Schnitzel-Index 2025/26 van Snowplaza
 };
 
 // Wanneer sluiten de liften, en tot hoe laat mag je in het dal aankomen? Vanaf 1 februari draaien de liften een kwartier langer, bij Snow Space en bij de Shuttleberg.
@@ -291,14 +290,7 @@ export function hutClosed(h, day) {
   if (!/^[A-Z][a-z]/.test(h.oh || '')) return '';
   return h.oh.split(' ')[0].split(',').some(x => { const [a, b = a] = x.split('-').map(y => WD.indexOf(y)); return a >= 0 && (a <= b ? d >= a && d <= b : d >= a || d <= b); }) ? '' : 'osm';
 }
-// De prijs telt alleen mee met een menukaart van dit of vorig jaar, eten alleen als een ander het beoordeelde.
-export const priceNow = (h, day) => h.prijs && day.slice(0, 4) - h.kaart.slice(0, 4) < 2 ? h.prijs : null;
-export const goodFood = h => !!h.partner || h.ff >= 85;
-// Hoe goed past een hut? Bediening weegt het zwaarst, dan zon, eten, afstand en prijs.
-export const hutScore = (h, { day, min, svc = h.svc, sun = false, cloud = 0, music = false }) => ({ tafel: 3, beide: 2.6, zelf: -1 }[svc] ?? 1)
-  + (sun ? 1.6 * (1 - .8 * cloud) : 0) + Math.max(h.partner ? .7 : 0, h.ff ? (h.ff - 78) / 10 : 0) + (priceNow(h, day) ? (RULES.schnitzel - h.prijs) / 5 : 0)
-  - min / 12 + (music && h.muz ? 1 : 0) - (h.bar ? 1.2 : 0) - (hutClosed(h, day) ? 5 : 0);
-
+// Hoe kom je bij elke hut, vanaf waar je nu bent?
 export function lunch(net, start, c, { max = 60 } = {}) {
   const cost = gentle(net), P = paths(net, [start], c, { cost }), r = [];
   net.huts.forEach((h, i) => {

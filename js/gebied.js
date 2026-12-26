@@ -22,7 +22,15 @@ export const voelt = (T, v) => T == null || v == null ? null : T > 10 || v < 5 ?
 const klem = v => Math.max(0, Math.min(1, v)), STREEK = ['noorden', 'noordoosten', 'oosten', 'zuidoosten', 'zuiden', 'zuidwesten', 'westen', 'noordwesten'];
 export const streek = d => STREEK[Math.round(d / 45) % 8];
 
-// c: als in core.js, plus wolk(t) => (hoogte, lat, lon) => 0..1, weer(hoogte, t, plek), mist(t, hoogte, plek), bos en luw per piste. Alles mag null zijn. grijs: geen weerbericht, en de webcam ziet wolken.
+// Hoe goed zie je? Mist op de webcam gaat voor op de verwachting. Zonder een van die twee zegt de app alleen iets als de sneeuwval zelf het zicht al wegneemt.
+// vlak: dichte bewolking zonder bos. Dan is er geen schaduw op de sneeuw en zie je hobbels slecht. Dat is een vuistregel, geen meting.
+export function zichtVan(x) {
+  const n = x.mist == null ? x.nevel : x.mist ? 1 : 0, z = (k, door = '') => ({ k, door }); if (n >= .5) return z('slecht', x.mist ? 'mist' : 'nevel');
+  if (klem(x.neer / 1.5) * (1 - .7 * (x.bos ?? 0)) >= .5) return z('slecht', 'sneeuw'); if (n == null) return null;
+  return n >= .2 ? z('matig', 'nevel') : x.neer >= WEEG.sneeuwt ? z('matig', 'sneeuw') : x.wolk > .8 && !(x.bos >= .5) ? z('matig', 'vlak') : z('goed');
+}
+
+// c: als in core.js, plus wolk(t) => (hoogte, lat, lon) => 0..1, weer(hoogte, t, plek), mist(t, hoogte, plek), lucht(gebied, t) uit zicht.js, bos en luw per piste. Alles mag null zijn. grijs: geen weerbericht, en de webcam ziet wolken.
 export function maakGebieden(net) {
   return GEBIED.map((nm, g) => {
     const p = net.trails.map((t, i) => i).filter(i => gebiedVan(net, net.trails[i]) === g), in_ = new Set(p.flatMap(i => [net.trails[i].a, net.trails[i].b]));
@@ -32,7 +40,7 @@ export function maakGebieden(net) {
 }
 // Hoe is het in een gebied rond tijdstip t (minuten)?
 export function toestand(net, G, t, c) {
-  const open = G.p.filter(i => c.st.trail[i] !== 'closed' && c.allow[net.trails[i].d] !== false), w = c.weer?.(G.ele, t, G.plek) ?? null, wolk = c.wolk?.(t) ?? null;
+  const open = G.p.filter(i => c.st.trail[i] !== 'closed' && c.allow[net.trails[i].d] !== false), w = c.weer?.(G.ele, t, G.plek) ?? null, wolk = c.wolk?.(t) ?? null, l = c.lucht?.(G.g, t) ?? null, mist = c.mist?.(t, G.ele, G.plek) ?? null, nevel = l?.nevel ?? null, door = mist == null ? 1 - .85 * (nevel ?? 0) : 1;   // in de wolken komt er geen zon door
   let len = 0, geo = 0, echt = 0, bos = 0, luw = 0, cl = 0, nieuw = 0, weet = 0, zonOk = true, clOk = !!wolk;
   for (const i of open) {
     const q = net.trails[i], a = net.nodes[q.a], b = net.nodes[q.b], s = c.sun?.(i, t), k = wolk ? wolk((a[2] + b[2]) / 2, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2) : null; len += q.len;
@@ -42,10 +50,10 @@ export function toestand(net, G, t, c) {
     if (!c.done.has(q.id)) nieuw += q.len; if (c.st.trail[i] !== 'unknown') weet += q.len;
   }
   if (!len) return null; const n = v => v / len, L = c.luw && w?.van != null ? n(luw) : null, v = w?.wind8 == null ? null : w.wind8 * WEEG.wind * (1 - WEEG.luw * (L ?? 0));
-  return { t, len, weet: n(weet), geo: zonOk ? n(geo) : null, zon: zonOk && (clOk || !c.grijs) ? n(clOk ? echt : geo) : null, wolk: clOk ? n(cl) : null, bos: c.bos ? n(bos) : null, luw: L, wind: v, stoot: w?.wind ?? null, van: w?.van ?? null, T: w?.T ?? null, voelt: voelt(w?.T, v),
-    neer: w?.P ?? null, natT: w?.T, vers: w?.fresh ?? null, sneeuw: w ? C.snow(w, zonOk ? n(geo) : null, t) : null, mist: c.mist?.(t, G.ele, G.plek) ?? null, nieuw: n(nieuw) };
+  return { t, len, weet: n(weet), geo: zonOk ? n(geo) : null, zon: zonOk && (clOk || !c.grijs) ? n(clOk ? echt : geo) * door : null, wolk: clOk ? n(cl) : null, bos: c.bos ? n(bos) : null, luw: L, wind: v, stoot: w?.wind ?? null, van: w?.van ?? null, T: w?.T ?? null, voelt: voelt(w?.T, v),
+    neer: l?.val ?? w?.P ?? null, nat: l?.nat != null ? l.nat > .5 : w?.T > 1, nevel, vers: w?.fresh ?? null, sneeuw: w ? C.snow(w, zonOk ? n(geo) : null, t) : null, mist, nieuw: n(nieuw) };
 }
-const zonnig = x => x.wolk == null ? x.geo >= .5 : x.zon >= WEEG.vooral;      // dezelfde som als de staafjes: bergschaduw en wolken samen
+const zonnig = x => x.mist == null && x.nevel >= .5 ? false : x.wolk == null ? x.geo >= .5 : x.zon >= WEEG.vooral;      // dezelfde som als de staafjes: bergschaduw en wolken samen
 // Tot wanneer is er zon, of vanaf wanneer? Kijkt per half uur naar zonnestand, bergschaduw en wolken.
 export function zonTot(net, G, t0, c) {
   const S = []; for (let t = t0; t <= 960; t = Math.floor(t / 30 + 1) * 30) { const x = toestand(net, G, t, c); if (!x || x.geo == null) return null; S.push([t, zonnig(x)]); }
@@ -58,18 +66,18 @@ export const zonUren = (net, G, c) => Array.from({ length: 14 }, (_, k) => 540 +
 export function beoordeel(net, G, t0, c, focus = new Set()) {
   const S = [0, 30, 60].map(d => t0 + d).filter((t, i) => !i || t <= 960).map(t => toestand(net, G, t, c)).filter(Boolean); if (!S.length) return null;
   const gem = k => { const v = S.map(x => x[k]); return v.some(x => x == null) ? null : v.reduce((a, b) => a + b, 0) / v.length; }, x = { ...S[0] };
-  for (const k of ['geo', 'zon', 'wolk', 'wind', 'stoot', 'T', 'voelt', 'neer']) x[k] = gem(k);
+  for (const k of ['geo', 'zon', 'wolk', 'wind', 'stoot', 'T', 'voelt', 'neer', 'nevel']) x[k] = gem(k);
   x.mist = S.some(s => s.mist === true) ? true : S[0].mist;
   const q = G.liften.filter(i => c.st.lift[i] !== 'closed' && net.lifts[i].ty !== 'sleep').map(i => [C.queue(net, i, c, t0).level, i]); x.rij = q.filter(a => a[0] > 1).map(a => a[1]); x.open = q.length; x.dicht = G.liften.filter(i => c.st.lift[i] === 'closed');
-  // slecht zicht: mist of sneeuwval. Bomen geven houvast in sneeuwval, in mist nauwelijks
-  const val = x.neer == null ? null : klem(x.neer / 1.5), zicht = val == null && x.mist == null ? null : 1 - Math.max(x.mist ? .9 : 0, (val ?? 0) * (1 - .7 * (x.bos ?? 0)));
+  // slecht zicht: mist, lage wolken of sneeuwval. Bomen geven houvast in sneeuwval, in mist nauwelijks
+  const val = x.neer == null ? null : klem(x.neer / 1.5), m = x.mist == null ? x.nevel : x.mist ? 1 : 0, zicht = val == null && m == null ? null : 1 - Math.max(.9 * (m ?? 0), (val ?? 0) * (1 - .7 * (x.bos ?? 0)));
   const V = { zon: x.zon, sneeuw: x.sneeuw ? x.sneeuw.q / 10 : null, rustig: q.length ? 1 - q.reduce((a, b) => a + b[0], 0) / q.length / 2 : null, nieuw: c.done.size ? x.nieuw : null, zicht, kou: x.voelt == null ? null : 1 - klem((-6 - x.voelt) / 16) };
   const W = { zon: 2, sneeuw: .8, rustig: .5, nieuw: .3, zicht: .9, kou: .6 }; let s = 0, n = 0; for (const k in W) if (V[k] != null || k !== 'nieuw') { const g = W[k] * (focus.has(k) ? 4 : 1); s += g * (V[k] ?? .5); n += g; }
   return { ...x, G, t0, zicht, cijfer: s / n + .05 * klem(x.len / 15000) - .1 * (1 - x.weet) };
 }
 // Je blijft nu hier. Is het later op de dag ergens anders duidelijk beter? Kijkt een half uur tot 2,5 uur vooruit. Geeft het moment en het gebied, of null
 export function straks(net, GG, start, t, c, focus, hier) {
-  c = { ...c, mist: () => null };                                                              // hoe de mist straks is, weet niemand. Een beeld dat vervalt mag een andere kant niet beter maken
+  c = { ...c, mist: () => null };                                                              // een webcambeeld dat vervalt mag een andere kant niet beter maken: voor straks telt voor elk gebied alleen de verwachting
   for (let k = Math.ceil((t + 20) / 30) * 30; k <= Math.min(t + 150, 900); k += 30) { const w = waarheen(net, GG, start, k, c, focus), o = w.goed[0]; if (o && !w.blijf && o.G !== hier.G) return { t: k, o }; if (o && o.hier && o.G !== hier.G && o.waarde - (w.goed.find(x => x.G === hier.G)?.waarde ?? 0) > WEEG.beter) return { t: k, o }; }
   return null;
 }

@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 from PIL import Image
 URL = 'https://live-image.panomax.com/cams/4296/recent_reduced.jpg'; WENEN = ZoneInfo('Europe/Vienna')
+GEO = 'https://dataset.api.hub.geosphere.at/v1/timeseries/forecast/nwp-v2-1h-1km'
 
 def lees(beeld):
     b = beeld.convert('RGB'); w, h = b.size
@@ -24,6 +25,12 @@ def lees(beeld):
     elif contrast < 3: weer = 'mist'
     else: weer = 'zon' if spreiding >= 80 else 'half' if spreiding >= 45 else 'wolken'
     return {'weer': weer, 'dalmist': bool(weer in ('zon', 'half') and (dal > 185).mean() >= .4 and (dal < 110).mean() < .14), 'spreiding': round(spreiding), 'contrast': round(contrast, 1)}
+
+def vooruit(log):       # wat GeoSphere voor over drie uur zegt op de plek van de camera. Oude berichten zijn niet terug te halen, en alleen zo is later na te rekenen of het zicht in de app klopt (js/zicht.js)
+    t = (datetime.now(timezone.utc) + timedelta(hours=3)).replace(minute=0, second=0, microsecond=0); kop = f'{t.astimezone(WENEN).isoformat()},geosphere 3 uur vooruit,'
+    if not 8 <= t.astimezone(WENEN).hour < 17 or log.exists() and kop in log.read_text(): return
+    with urllib.request.urlopen(urllib.request.Request(f'{GEO}?parameters=2r,tp,snowlmt&lat_lon=47.326,13.347&start={t:%Y-%m-%dT%H:%M}&end={t:%Y-%m-%dT%H:%M}', headers={'User-Agent': 'webcam-zon/1.0 (non-commercial)'}), timeout=30) as r: w = json.load(r)['features'][0]['properties']['parameters']
+    with log.open('a') as f: f.write(f"{kop}vocht {w['2r']['data'][0]:.0f} neerslag {w['tp']['data'][0]:.1f} sneeuwgrens {w['snowlmt']['data'][0]:.0f}\n")
 
 def main():
     if sys.argv[1] == '--kijk':
@@ -40,4 +47,6 @@ def main():
     if nieuw:
         with uit.with_name('logboek.csv').open('a') as f: f.write(f"{tijd.astimezone(WENEN).isoformat()},webcam,{reeks[-1]['weer']}\n")      # blijft het hele seizoen staan, reeks alleen vandaag
     uit.write_text(json.dumps({'bron': 'Panomax, bergstation Flying Mozart 2', 'reeks': reeks}, ensure_ascii=False)); print(reeks[-1])
+    try: vooruit(uit.with_name('logboek.csv'))
+    except Exception as e: print('geen verwachting', repr(e))                                                    # het logboek mag de webcam nooit tegenhouden
 if __name__ == '__main__': main()

@@ -1,7 +1,7 @@
 // node test/core.test.mjs   Rekent met het echte netwerk en de echte liftstand van 25-12-2026, 09:41 en 13:41.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import * as C from '../js/core.js'; import { APP, now, want } from '../tools/versie.mjs'; import { existsSync } from 'node:fs'; import * as G from '../js/gpx.js'; import * as B from '../js/gebied.js'; import { skiDay, toGpx, trace } from './skidag.mjs';
+import * as C from '../js/core.js'; import { APP, now, want } from '../tools/versie.mjs'; import { existsSync } from 'node:fs'; import * as G from '../js/gpx.js'; import * as B from '../js/gebied.js'; import * as Z from '../js/zicht.js'; import { skiDay, toGpx, trace } from './skidag.mjs';
 const J = p => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const net = C.makeNet(J('../data/net.json')), today = J('./liftstand.json'), midday = J('./liftstand-middag.json').files;
 const L = nm => { const i = net.lifts.findIndex(l => l.nm === nm); assert(i >= 0, nm); return i; };
@@ -115,12 +115,10 @@ test('hutten: wat we weten heeft een bron, en Lisa Alm en Almstadl staan op hun 
   const c = ctx(openAll, 720), near = (lift, nm) => C.lunch(net, net.lifts[L(lift)].s.at(-1), c).find(x => x.h.nm === nm)?.min; log('Almstadl', near('Flying Mozart 2', 'Almstadl'), 'Lisa Alm', near('Spacejet 2', 'Lisa Alm')); assert(near('Flying Mozart 2', 'Almstadl') < 12 && near('Spacejet 2', 'Lisa Alm') < 12);
   assert(!net.huts.some(h => /Oberga/.test(h.nm)), 'Obergassalm is alleen in de zomer open');
 });
-test('hutten: rustdagen, en goed eten met bediening staat bovenaan', () => {
+test('hutten: rustdagen', () => {
   const d = (nm, day) => C.hutClosed(H(nm), day);
   assert.equal(d('Grafenbergalm', '2026-12-31'), 'hut'); assert.equal(d('Grafenbergalm', '2026-12-27'), ''); assert.equal(d('Sonnalm', '2026-12-28'), ''); assert.equal(d('Sonnalm', '2027-01-11'), 'hut'); assert.equal(d('Sonnalm', '2027-01-04'), '');
   assert.equal(d('Latschenhof', '2026-12-28'), 'osm'); assert.equal(d('Latschenhof', '2026-12-27'), ''); assert.equal(d('PuraAlm', '2026-12-28'), ''); assert.equal(C.hutClosed({ oh: 'Mo-Su,PH 08:00-18:00' }, '2026-12-27'), ''); assert.equal(C.hutClosed({ oh: '09:30-24:00' }, '2026-12-27'), '');
-  const day = '2026-12-27', s = (nm, x = {}) => C.hutScore(H(nm), { day, min: 10, ...x }), order = ['Lisa Alm', 'Kogelalm', 'Berggasthof Höllenstein', 'Ansitz', 'Franzl Alm', 'Gondl Stubn'].map(nm => s(nm)); log(order); assert(order.every((x, i) => !i || order[i - 1] > x));
-  assert.equal(C.priceNow(H('Almstadl'), day), 18.2); assert.equal(C.priceNow(H('Griessenkarhaus'), day), null, 'menukaart uit 2024 telt niet mee'); assert(C.hutScore(H('Grafenbergalm'), { day: '2026-12-31', min: 1 }) < s('Franzl Alm', { min: 40 }), 'dichte hut onderaan');
 });
 test('geschiedenis: op hoeveel dagen stond een lift dicht', () => {
   const h = C.closedDays([J('./liftgeschiedenis.json')], '2026-12-25T15:00'), of = nm => h[net.lifts[L(nm)].k]; log(Object.entries(h).filter(([, v]) => v[0]));
@@ -197,6 +195,42 @@ test('de dag in het kort: reistijd telt mee, en verkassen alleen als het duideli
   const zon = kort('Flachau', hele, { sun: (i, t) => gb(i) === FLA ? (t < 780 ? .9 : .05) : gb(i) === WAG ? (t < 780 ? .3 : .9) : .1 }).D; assert.deepEqual(zon.map(x => x.o.G.g), [FLA, WAG], "'s middags de zon achterna"); assert(zon[1].o.r.min > 0 && zon[1].o.r.min < 30, 'met de reistijd vanaf het gebied van de ochtend');
   const { c, D } = kort('Alpendorf', [['Nu', 900]], {}); for (const x of D) assert(c.late[x.o.r.n] >= x.o.t0 + 30, 'nooit ergens heen waar je niet meer van terugkomt');
 });
+// ---------- sneeuw en zicht ----------
+const top3 = Z.toppen(net, GG), dag0 = Date.parse('2026-12-28T00:00:00+01:00'), ms = m => dag0 + m * 6e4;
+// Nagemaakt antwoord van GeoSphere: f(top, i) geeft per tijdstip de waarden. stap in minuten, het eerste tijdstip op `van`
+const geo = (stap, van, n, f, run = van) => ({ reference_time: new Date(ms(run)).toISOString(), timestamps: Array.from({ length: n }, (_, i) => new Date(ms(van + i * stap)).toISOString()), features: top3.map(p => { const R = Array.from({ length: n }, (_, i) => f(p, van + i * stap)); return { properties: { parameters: Object.fromEntries(Object.keys(R[0]).map(k => [k, { data: R.map(x => x[k]) }])) } }; }) });
+const uurB = (f, van = 420, n = 24) => Z.lees('uur', geo(60, van, n, (p, t) => ({ tp: 0, rain: 0, snowlmt: 600, '2r': 60, ...f(p, t) })), top3.length), kortB = (f, van = 420) => Z.lees('kort', geo(15, van, 13, (p, t) => ({ rr: 0, rh2m: 60, ...f(p, t) })), top3.length);
+const lucht = (u, k = null) => { const l = Z.maakLucht(u, k, top3); return (g, m) => l(g, ms(m)); };
+test('zicht: elk gebied heeft een tot drie toppen, hoog genoeg en in een eigen vakje', () => {
+  for (const g of GG) { const T = top3.filter(p => p.g === g.g); assert(T.length >= 1 && T.length <= 3 && T.every(p => p.m >= 1500), g.nm); }
+  const u = Z.adres('uur', top3); assert.equal(u.split('lat_lon=').length - 1, top3.length); assert(u.includes('nwp-v2-1h-1km?parameters=tp,rain,snowlmt,2r&lat_lon=47.')); assert(Z.adres('kort', top3).includes('nowcast-v1-15min-1km')); assert.throws(() => Z.lees('uur', { features: [], timestamps: [] }, 3));
+});
+test('sneeuw: hoe laat, waar, hoeveel, en wat er als regen valt', () => {
+  // tp op 11:00 is wat er tussen 10:00 en 11:00 viel
+  const l = lucht(uurB((p, t) => p.g === WAG && [660, 720, 840].includes(t) ? { tp: 1.5 } : p.g === FLA && t === 660 ? { tp: 1, rain: .75 } : p.g === 0 ? { tp: .1 } : {}));
+  const b = Z.buien(l, WAG, 540, 960); assert.deepEqual(b.map(x => [x.van, x.tot]), [[600, 720], [780, 840]], 'een uur droog ertussen: twee buien'); assert(Math.abs(b[0].sneeuw - 3) < .01 && b[0].regen === 0);
+  const n = Z.buien(l, FLA, 540, 960); assert.equal(n.length, 1); assert(Math.abs(n[0].regen - .75) < .01 && Math.abs(n[0].sneeuw - .25) < .01, 'regen en sneeuw apart'); assert.deepEqual(Z.buien(l, 0, 540, 960), [], 'een paar vlokken is geen bui'); assert(Math.abs(Z.piek(l, 0, 540, 960) - .1) < .001, 'maar ook niet niets');
+  assert.deepEqual(Z.buien(l, WAG, 630, 960)[0].van, 630, 'begint bij nu'); assert.equal(Z.buien(lucht(null), WAG, 540, 960), null, 'geen bericht is niet hetzelfde als droog'); assert.equal(Z.buien(l, WAG, 3000, 3400), null, 'verder dan het bericht reikt');
+});
+test('sneeuw: de komende drie uur gaat de verwachting per kwartier voor', () => {
+  const u = uurB((p, t) => t === 660 ? { tp: 1 } : {}), l = lucht(u, kortB((p, t) => t === 630 || t === 645 ? { rr: .5 } : {}, 600)), b = Z.buien(l, WAG, 600, 960); assert.deepEqual(b.map(x => [x.van, x.tot]), [[615, 645]], 'op het kwartier'); assert(Math.abs(b[0].sneeuw - 1) < .01);
+  assert.equal(lucht(u, kortB(() => ({ rr: null }), 600))(WAG, 630).val, 1, 'ontbreekt een kwartier, dan het uur');
+});
+test('zicht: in de wolken bij hoge luchtvochtigheid op de top, en onbekend blijft onbekend', () => {
+  const l = lucht(uurB((p, t) => ({ '2r': p.g === WAG ? 96 : p.g === FLA ? 85 : p.g === 0 ? null : 70 }))), n = g => l(g, 660).nevel; assert.equal(n(WAG), 1); assert.equal(n(FLA), .5); assert.equal(n(SHU), 0); assert.equal(n(0), null);
+  const z = x => B.zichtVan({ mist: null, nevel: null, neer: 0, wolk: .1, bos: .5, ...x }), k = x => z(x) && [z(x).k, z(x).door]; assert.equal(z({}), null, 'geen webcam en geen verwachting: niets zeggen');
+  assert.deepEqual(k({ nevel: 0 }), ['goed', '']); assert.deepEqual(k({ nevel: 1 }), ['slecht', 'nevel']); assert.deepEqual(k({ nevel: 1, mist: false }), ['goed', ''], 'de webcam gaat voor'); assert.deepEqual(k({ nevel: 0, mist: true }), ['slecht', 'mist']);
+  assert.deepEqual(k({ nevel: 0, neer: 2, bos: 0 }), ['slecht', 'sneeuw']); assert.deepEqual(k({ nevel: 0, neer: 1, bos: .9 }), ['matig', 'sneeuw'], 'bos geeft houvast'); assert.deepEqual(k({ nevel: 0, wolk: 1, bos: .1 }), ['matig', 'vlak'], 'vlak licht'); assert.deepEqual(k({ neer: 2, bos: 0 }), ['slecht', 'sneeuw']);
+});
+test('zicht: wat eerder over vanochtend gezegd is blijft staan, tot het bericht van een ander aantal toppen is', () => {
+  const oud = uurB(() => ({ tp: 1 }), 420, 10), nieuw = uurB(() => ({ tp: 2 }), 660, 10), p = Z.plak(oud, nieuw, ms(480)); assert.equal(p.T[0], ms(480)); assert.equal(p.T.length, 13); assert.deepEqual([p.tp[0][2], p.tp[0][3]], [1, 2]); assert.equal(p.run, nieuw.run);
+  assert.equal(Z.plak(null, nieuw, 0), nieuw); assert.equal(Z.plak({ ...oud, tp: oud.tp.slice(1) }, nieuw, 0), nieuw); assert.equal(lucht(p)(WAG, 500).val, 1);
+});
+test('gebieden: in de wolken geen zon beloven, en dan liever de kant die vrij is', () => {
+  const l = lucht(uurB(p => p.g === WAG ? { '2r': 98 } : {})), x = { sun: () => .7, mist: () => null, lucht: l }, w = waar('Flying Mozart 2', 660, x), o = g => w.goed.find(q => q.G.g === g); assert(o(WAG).zon < .2 && o(FLA).zon > .5); assert(o(WAG).zonT.nooit && o(FLA).zonT.nu); assert(o(WAG).zicht < .2 && o(FLA).zicht > .9); assert.notEqual(w.goed[0].G.g, WAG);
+  const zelf = waar('Flying Mozart 2', 660, { ...x, mist: () => false }).goed.find(q => q.G.g === WAG); assert(zelf.zon > .5 && zelf.zicht > .9 && zelf.zonT.nu, 'ziet de webcam dat het vrij is, dan geldt dat');
+  assert.equal(B.toestand(net, GG[FLA], 660, gc(660, { lucht: lucht(uurB(() => ({ tp: 1, rain: 1 }))) })).nat, true, 'regen op de berg, ook als het weerbericht vorst zegt');
+});
 test('tweede weerbericht: zelfde vorm, zelfde uur, en onbekend blijft onbekend', () => {
   const uur = (h, T, mm) => ({ time: `2026-12-26T${String(h).padStart(2, '0')}:00:00Z`, data: { instant: { details: { air_temperature: T, cloud_area_fraction: h * 5, wind_speed: 3 } }, ...(mm == null ? {} : { next_1_hours: { details: { precipitation_amount: mm } } }) } });
   const w = C.metWeer([{ properties: { timeseries: [uur(9, -1, .5), uur(10, -2, 1), uur(11, -3, 0), uur(12, -4)] } }, { properties: { timeseries: [uur(10, -5, 2), uur(11, -6, 0)] } }]);
@@ -206,7 +240,7 @@ test('tweede weerbericht: zelfde vorm, zelfde uur, en onbekend blijft onbekend',
 });
 
 test('offline: alles staat in sw.js en de versie hoort bij de inhoud', () => {
-  const at = p => new URL('../' + p, import.meta.url), html = readFileSync(at('index.html'), 'utf8'), used = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map(m => m[1]), mods = ['js/app.js', 'js/core.js', 'js/terrain.js', 'js/gebied.js'].flatMap(f => [...readFileSync(at(f), 'utf8').matchAll(/from '\.\/(.+?)'/g)].map(m => 'js/' + m[1]));
+  const at = p => new URL('../' + p, import.meta.url), html = readFileSync(at('index.html'), 'utf8'), used = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map(m => m[1]), mods = ['js/app.js', 'js/core.js', 'js/terrain.js', 'js/gebied.js', 'js/zicht.js'].flatMap(f => [...readFileSync(at(f), 'utf8').matchAll(/from '\.\/(.+?)'/g)].map(m => 'js/' + m[1]));
   for (const f of [...used, ...mods, 'data/net.json']) assert(APP.includes(f), f + ' ontbreekt in APP'); for (const f of APP) assert(f === './' || existsSync(at(f)), f); assert.equal(now, want, 'draai node tools/versie.mjs');
 });
 
