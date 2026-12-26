@@ -1,5 +1,6 @@
 # Draait van november tot en met april. GitHub zet geplande taken uit na 60 dagen zonder activiteit: staat hij uit bij het begin van een nieuw seizoen, zet hem dan aan met Actions, Webcam, Enable workflow.
-# Leest overdag de webcam uit (tools/webcam.py) en zet alleen de uitkomst in de branch metingen. Uitzetten: Actions, Webcam, Disable workflow.
+# Leest overdag elke 20 minuten de webcam uit (tools/webcam.py) en zet alleen de uitkomst in de branch metingen. Uitzetten: Actions, Webcam, Disable workflow.
+# GitHub slaat geplande starts over (op 26-12-2026 alle van de ochtend). Daarom blijft één start tot 6 uur draaien. Zelf starten: Actions, Webcam, Run workflow.
 name: Webcam
 on:
   schedule: [{ cron: '7,27,47 6-15 * 1-4,11,12 *' }]
@@ -9,15 +10,27 @@ concurrency: { group: webcam }
 jobs:
   lees:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 358                                                                    # GitHub stopt elke taak na 6 uur
     steps:
       - uses: actions/checkout@v4
       - run: pip install --quiet pillow numpy
-      - env: { ALTIJD: "${{ github.event_name == 'workflow_dispatch' }}" }                 # met de hand gestart: ook buiten skitijd, om te testen
+      - env: { ALTIJD: "${{ github.event_name == 'workflow_dispatch' }}" }                 # met de hand gestart: ook buiten skitijd één beeld, om te testen
         run: |
           mkdir uit && cd uit && git init -q -b metingen
           curl -sf "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/metingen/webcam.json" -o webcam.json || rm -f webcam.json
-          python3 ../tools/webcam.py webcam.json
-          [ -f webcam.json ] || exit 0
-          git add webcam.json && git -c user.name=webcam -c user.email=webcam@users.noreply.github.com commit -qm "Webcam uitgelezen"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" metingen
+          ronde() {
+            python3 ../tools/webcam.py webcam.json || return 1
+            [ -f webcam.json ] || return 0
+            git update-ref -d HEAD                                                           # altijd één commit in metingen, geen geschiedenis
+            git add webcam.json && git -c user.name=webcam -c user.email=webcam@users.noreply.github.com commit -qm "Webcam uitgelezen" || return 1
+            git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" metingen
+          }
+          goed=0
+          while :; do
+            if ronde; then goed=1; else echo "deze ronde mislukt, over 20 minuten opnieuw"; fi
+            ALTIJD=false
+            uur=$((10#$(TZ=Europe/Vienna date +%H)))
+            if [ $uur -lt 7 ] || [ $uur -ge 17 ] || [ $SECONDS -gt 19800 ]; then break; fi    # buiten skitijd of na 5,5 uur; een volgende start wacht tot deze klaar is
+            sleep 1200
+          done
+          [ $goed = 1 ]
