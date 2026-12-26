@@ -122,8 +122,9 @@ function voorspeld(ele, min, day) {
   const i = uurNr(min, day); if (i < 0 || S.wx[0].T[i] == null) return null;
   const E = [900, 1350, 1800], a = ele < 1350 ? 0 : 1, u = Math.max(-.5, Math.min(1.6, (ele - E[a]) / 450)), g = (k, j) => { const p = S.wx[a][k][j] ?? 0, q = S.wx[a + 1][k][j] ?? 0; return p + (q - p) * u; };
   let fresh = 0, rain = 0, melt = false;
-  for (let j = Math.max(0, i - 36); j < i; j++) { const T = g('T', j), P = Math.max(0, g('P', j)); if (T > 1.5) melt = true; if (j >= i - 24) T <= 1 ? fresh += P : rain += P; }   // 1 mm neerslag onder 1 graad = ongeveer 1 cm sneeuw
-  return { T: g('T', i), P: Math.max(0, g('P', i)), cloud: Math.max(0, Math.min(1, g('c', i) / 100)), wind: S.wx[a].g[i] == null ? null : g('g', i), wind8: S.wx[0].h?.[i] ?? null, van: S.wx[0].d?.[i] ?? null, fresh, rain, melt };
+  for (let j = Math.max(0, i - 36); j <= i; j++) { const T = g('T', j), P = Math.max(0, g('P', j)); if (T > 1.5) melt = true; if (j >= i - 24) T <= 1 ? fresh += P : rain += P; }   // 1 mm neerslag onder 1 graad = ongeveer 1 cm sneeuw
+  return { T: g('T', i), P: Math.max(0, g('P', Math.min(i + 1, S.wx[0].P.length - 1))),            // neerslag bij 13:00 is wat er tussen 12:00 en 13:00 valt, dus voor het komende uur eentje verder
+    cloud: Math.max(0, Math.min(1, g('c', i) / 100)), wind: S.wx[a].g[i] == null ? null : g('g', i), wind8: S.wx[0].h?.[i] ?? null, van: S.wx[0].d?.[i] ?? null, fresh, rain, melt };
 }
 const pack = a => btoa(String.fromCharCode(...a)), unpack = s => Uint8Array.from(atob(s), c => c.charCodeAt());
 function sunTable(day) {
@@ -260,9 +261,10 @@ function staven(G, c, van, klein) {                                             
 const herkomst = o => camera() ? '' : `<p class="bron">${o.wolk == null ? 'Gestreept: zon bij een heldere lucht' : S.now.live ? 'Volgens het weerbericht' : ''}</p>`;
 const onbekend = o => [o.wolk == null && 'wolken', o.stoot == null || o.wind == null || o.luw == null ? 'waar het waait' : '', o.mist == null && 'mist'].filter(Boolean);
 function weerRegels() {                                                                       // sneeuw, wind en kou voor de rest van de dag, op 1.800 m
-  const r = [], U = []; for (let t = S.now.live ? S.now.min : 540; t <= 960; t += 60) { const w = voorspeld(1800, t, S.now.day); if (w) U.push(w); } if (!U.length) return r;
+  const r = [], U = []; for (let t = S.now.live ? S.now.min : 540; t < 960; t += 60) { const w = voorspeld(1800, t, S.now.day); if (w) U.push({ ...w, t }); } if (!U.length) return r;
   const cm = U.reduce((a, w) => a + (w.T <= 1 ? w.P : 0), 0), nat = U.reduce((a, w) => a + (w.T > 1 ? w.P : 0), 0), st = U.reduce((a, w) => w.wind > a.wind ? w : a), kou = Math.min(...U.map(w => w.T)), dag = S.now.live ? 'Vandaag nog' : 'Overdag';
-  if (cm >= 2) r.push(feit('sneeuw', `${dag} ongeveer ${Math.round(cm)} cm sneeuw verwacht`, 1)); else if (nat >= 1) r.push(feit('wolk', `${dag} regen verwacht, ook hoog`, 1));
+  const begin = U.findIndex(w => w.P >= B.WEEG.sneeuwt), pas = begin > 0 ? `, vanaf ongeveer ${hm(Math.floor(U[begin].t / 60) * 60)}` : '';
+  if (cm >= 2) r.push(feit('sneeuw', `${dag} ongeveer ${Math.round(cm)} cm sneeuw verwacht${pas}`, 1)); else if (nat >= 1) r.push(feit('wolk', `${dag} regen verwacht, ook hoog`, 1));
   if (st.wind >= B.WEEG.hard) r.push(feit('wind', `Windstoten tot ${Math.round(st.wind / 5) * 5} km/u${st.van != null ? ` uit het ${B.streek(st.van)}` : ''}${st.wind >= B.WEEG.dicht ? '. Hoge liften gaan dan weleens dicht' : ''}`, 1, st.wind >= B.WEEG.dicht ? 'let' : ''));
   if (kou <= -10 && !S.now.live) r.push(feit('wind', `Het wordt ${graad(kou)} op 1.800 m`, 1)); return r;
 }
