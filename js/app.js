@@ -254,7 +254,7 @@ function zonZin(o) {
   if (o.mist) return ['wolk', verderop(o) ? 'Misschien mist: die hangt bij Flying Mozart 2' : 'Mist of lage wolken, volgens de webcam'];
   if (o.wolk > .8) return ['wolk', 'Bewolkt, weinig zon verwacht'];
   if (o.wolk == null && o.zon == null) return ['wolk', 'Of de zon doorkomt weet ik niet: wolken op de webcam, en geen weerbericht'];
-  if (z.nooit) return o.wolk > .6 && o.geo >= .5 ? ['wolk', 'Veel wolken, af en toe zon'] : o.geo < .15 ? ['schaduw', 'In de schaduw'] : ['zon', `Een deel van de pistes in de zon${om}`, 'half'];
+  if (z.nooit) return o.wolk > .6 && o.geo >= .5 ? ['wolk', 'Veel wolken, af en toe zon'] : o.wolk > .4 && o.geo >= .5 ? ['zon', 'Zon en wolken', 'half'] : o.geo < .15 ? ['schaduw', 'In de schaduw'] : ['zon', `Een deel van de pistes in de zon${om}`, 'half'];
   return z.nu ? ['zon', (z.tot ? `Vooral zon tot ongeveer ${hm(z.tot)}` : 'Vooral zon tot het eind van de middag') + om] : ['zon', `Vooral zon vanaf ongeveer ${hm(z.van)}${z.tot ? ` tot ${hm(z.tot)}` : ''}${om}`, 'half'];
 }
 function redenen(o) {                                                                          // alleen wat hier en nu telt, en nooit iets wat de app niet weet
