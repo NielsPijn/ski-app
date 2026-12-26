@@ -166,6 +166,10 @@ test('gebieden: het telt hoe het is als je er aankomt', () => {
   const b = waar('Achterjet', 11 * 60); assert(b.goed[0].hier && b.goed[0].G.g === FLA && b.blijf, 'elders niet duidelijk beter: blijf'); assert.equal(b.goed[0].zonT.tot, 840);
   const c = waar('Achterjet', 13 * 60), s = B.straks(net, GG, [top('Achterjet')], 13 * 60, c.c, new Set(), c.goed[0]); if (c.goed[0].G.g === FLA) assert(s && s.o.G.g === WAG && s.t >= 13.5 * 60 && s.t <= 14 * 60, 'zegt van tevoren wanneer het elders beter wordt'); log('13:00', c.goed.map(o => [o.G.nm, o.waarde.toFixed(2), o.hier]), s?.t);
 });
+test('gebieden: "vooral zon" zegt hetzelfde als de staafjes', () => {
+  const G = GG[FLA], z = (geo, wolk) => B.zonTot(net, G, 660, gc(660, { sun: () => geo, wolk: wolk == null ? null : () => () => wolk }));
+  assert(z(.55, .55).nooit, 'half in de schaduw en half bewolkt: dat is geen vooral zon'); assert(z(.95, .1).nu && z(.55, .1).nu && z(.95, .5).nu); assert(z(.95, .7).nooit, 'zwaar bewolkt'); assert(z(.55, null).nu, 'wolken onbekend: dan telt alleen de schaduw, en dat staat erbij');
+});
 test('gebieden: wind, sneeuwval en bos maken verschil', () => {
   const vlak = { sun: () => .5 }, wind = { ...vlak, weer: weer({ T: -12, wind: 70, wind8: 60 }), luw: i => gb(i) === FLA ? 1 : 0 };
   const w = waar('Achterjet', 660, wind), f = w.goed.find(o => o.G.g === FLA), g = w.goed.find(o => o.G.g === WAG); assert(f.voelt > g.voelt + 2, 'uit de wind voelt warmer'); assert(f.cijfer > g.cijfer);

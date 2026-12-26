@@ -10,6 +10,7 @@ export const WEEG = {
   min: .004,                  // een minuut reizen kost evenveel als 0,4 punt op 100
   beter: .08,                 // pas verkassen als het elders duidelijk beter is
   hard: 45, dicht: 70,        // windstoten in km/u: harde wind, en wind waarbij hoge liften weleens dichtgaan
+  vooral: .45,                // 'vooral zon' vanaf dit deel van de pistes in de zon, wolken meegerekend. Net onder de helft: ook een heldere lucht telt voor een tiende bewolkt
   sneeuwt: .4,                // mm neerslag per uur vanaf waar het zicht telt
 };
 export function gebiedVan(net, t) {
@@ -44,7 +45,7 @@ export function toestand(net, G, t, c) {
   return { t, len, weet: n(weet), geo: zonOk ? n(geo) : null, zon: zonOk && (clOk || !c.grijs) ? n(clOk ? echt : geo) : null, wolk: clOk ? n(cl) : null, bos: c.bos ? n(bos) : null, luw: L, wind: v, stoot: w?.wind ?? null, van: w?.van ?? null, T: w?.T ?? null, voelt: voelt(w?.T, v),
     neer: w?.P ?? null, natT: w?.T, vers: w?.fresh ?? null, sneeuw: w ? C.snow(w, zonOk ? n(geo) : null, t) : null, mist: c.mist?.(t, G.ele, G.plek) ?? null, nieuw: n(nieuw) };
 }
-const zonnig = x => x.geo >= .5 && (x.wolk == null || x.wolk <= .6);
+const zonnig = x => x.wolk == null ? x.geo >= .5 : x.zon >= WEEG.vooral;      // dezelfde som als de staafjes: bergschaduw en wolken samen
 // Tot wanneer is er zon, of vanaf wanneer? Kijkt per half uur naar zonnestand, bergschaduw en wolken.
 export function zonTot(net, G, t0, c) {
   const S = []; for (let t = t0; t <= 960; t = Math.floor(t / 30 + 1) * 30) { const x = toestand(net, G, t, c); if (!x || x.geo == null) return null; S.push([t, zonnig(x)]); }
