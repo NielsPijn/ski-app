@@ -5,7 +5,7 @@ Web-app voor Snow Space Salzburg (Flachau, Wagrain, St. Johann-Alpendorf) en Shu
 - **Nu**: hooguit drie afdalingen vanaf je lift, met de reden erbij (zon, sneeuw, kans op een rij, al gedaan).
 - **Weer**: per kant van het gebied en per uur: zon, wolken, sneeuw of regen, en hoe goed het zicht op de toppen is. Met hoe laat het sneeuwt en hoeveel. Weet de app het niet, dan staat er een vraagteken.
 - **Kaart**: pistes, open en dichte liften, zon en schaduw per half uur, en waar het dan sneeuwt. Van dichtbij ook de hutten: tik erop voor wat bekend is, met de bron.
-- **3D**: een laag op de kaart. Draai om een berg heen, zoom in tot op de piste en schuif met de tijd: zon en schaduw, wolken op hun hoogte en sneeuw waar en wanneer die verwacht wordt, vandaag en morgen.
+- **3D**: een laag op de kaart. Draai om een berg heen, zoom in tot je tussen de bomen op de geprepareerde piste staat, en schuif met de tijd: zon en schaduw, wolken op hun hoogte en sneeuw waar en wanneer die verwacht wordt, vandaag en morgen.
 - **Terugweg**: de app begint er pas over als de tijd krap wordt of een lift op de terugweg dicht is. Hij zegt er dan bij welke lift op die route dit seizoen weleens dicht stond. Is de afdaling naar het dal dicht, dan gaat de route met de lift omlaag.
 - **Wachttijden**: alleen in minuten als je ze zelf gemeten hebt. Kies op het tabblad Meer een GPX-bestand van een skidag.
 
