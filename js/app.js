@@ -511,7 +511,7 @@ let map = null, ren = null, relief = null, lines = [], liftL = [], hutL = [], ra
 const plek = p => vorm === 'voor' ? pano.plek(p) : p;
 function vormen() {
   const v = S.laag === 'voor' && pano ? 'voor' : 'boven'; if (v === vorm) return false; vorm = v;
-  S.net.trails.forEach((t, i) => { t.k2 = v === 'voor' ? t.g.map(plek) : t.g; lines[i].setLatLngs(t.k2); t.lab?.setLatLng(t.k2[t.k2.length >> 1]); }); rand.setLatLngs(S.net.trails.map(t => t.k2));
+  S.net.trails.forEach((t, i) => { t.k2 = v === 'voor' ? t.g.map(plek) : t.g; lines[i].setLatLngs(t.k2); t.lab?.setLatLng(t.k2[t.k2.length >> 1]); });
   S.net.lifts.forEach((l, i) => { l.k2 = v === 'voor' ? pano.kabel(l.g, l.s.map(n => S.net.nodes[n])) : l.g; liftL[i].setLatLngs(l.k2); });
   hutL.forEach(([m, h, t, n]) => { const p = plek([h.lat, h.lon]); m.setLatLng(p); t.setLatLng(p); n.p = p; }); dorpL.forEach(([m, p]) => m.setLatLng(plek(p))); weerL.forEach(([m, p]) => m.setLatLng(plek(p)));
   if (relief) relief.remove(), relief = null; platen.forEach(x => x.remove()); platen = v === 'voor' ? [pano.beeld, pano.zon].map(c => L.svgOverlay(c, pano.bounds)) : []; [...platen].reverse().forEach(x => x.addTo(map).bringToBack());
@@ -520,7 +520,7 @@ function vormen() {
 const opnieuw = () => { if (S.laag === 'drie') return drie && kijk3(); if (route) lijn(!kijk); if (kijk) map.setView(plek(kijk), 14, { animate: false }); };             // na het wisselen van kaart weer naar je route of hut
 function thuis() { const n = S.net.nodes[S.loc ? C.startOf(S.net, S.loc) : S.net.lifts.find(l => home().includes(l.s[0]) && l.ty !== 'sleep')?.s.at(-1) ?? home()[0]]; map.setView(plek([n[0], n[1]]), S.loc ? 14 : vorm === 'voor' ? 12 : 13, { animate: false }); }
 let dorpL = [], weerL = [];
-const COL = { b: '#1c66c9', r: '#d3122a', z: '#111' };
+const COL = { b: '#1c66c9', r: '#d3122a', z: '#111' }, GRIJS = '#4a5663';                  // dicht is grijs, ook bij liften: rood is een piste
 const tip = () => { store.set('tik', 1); $('tip').hidden = true; };                          // wie één keer iets aantikte, weet het
 function initMap() {
   map = L.map('map', { zoomControl: false, attributionControl: false, preferCanvas: true, minZoom: 11, maxZoom: 17 }); thuis(); L.control.zoom({ position: 'bottomright', zoomInTitle: 'Dichterbij', zoomOutTitle: 'Verder weg' }).addTo(map);
@@ -529,38 +529,40 @@ function initMap() {
   rand = L.polyline([], { renderer: ren, interactive: false, color: '#fff', opacity: .9 }).addTo(map);      // witte rand om de pistes, zodat ze loskomen van het bos
   S.net.trails.forEach((t, i) => { lines[i] = L.polyline(t.g, { renderer: ren, color: COL[t.d], weight: 4 }).on('click', () => { tip(); pisteSheet(i); }).addTo(map); const k = t.no + t.d; if (t.no && (!best[k] || best[k].len < t.len)) best[k] = t; });
   S.net.lifts.forEach((l, i) => { liftL[i] = L.polyline(l.g, { renderer: ren, weight: 3 }).on('click', () => { tip(); liftSheet(i); }).addTo(map); });
-  for (const t of Object.values(best)) t.lab = L.marker(t.g[t.g.length >> 1], { interactive: false, icon: L.divIcon({ className: 'lab p', html: `<span style="background:${COL[t.d]}">${esc(t.no)}</span>` }) }).addTo(map);
-  S.net.huts.forEach((h, i) => { if (!h.bar) hutL.push([L.circleMarker([h.lat, h.lon], { renderer: ren, radius: 6, color: '#111', weight: 1.5, fillColor: '#fff', fillOpacity: 1 }).on('click', () => { tip(); hutSheet(i); }).addTo(map), h, L.marker([h.lat, h.lon], { interactive: false, zIndexOffset: -500, icon: L.divIcon({ className: 'hutje', html: ic('lunch') }) }).addTo(map), { lab: L.marker([h.lat, h.lon], { interactive: false, icon: L.divIcon({ className: 'lab hutnaam', html: `<span>${esc(h.nm)}</span>` }) }).addTo(map) }]); });
+  for (const t of Object.values(best)) t.lab = L.marker(t.g[t.g.length >> 1], { interactive: false, icon: L.divIcon({ className: 'lab p', html: `<span style="background:${COL[t.d]};--k:${COL[t.d]}">${esc(t.no)}</span>` }) }).addTo(map);
+  S.net.huts.forEach((h, i) => { if (!h.bar) hutL.push([L.circleMarker([h.lat, h.lon], { renderer: ren, radius: 10, color: '#111', weight: 1.5, fillColor: '#fff', fillOpacity: 1 }).on('click', () => { tip(); hutSheet(i); }).addTo(map), h, L.marker([h.lat, h.lon], { interactive: false, zIndexOffset: -500, icon: L.divIcon({ className: 'hutje', html: ic('lunch') }) }).addTo(map), { lab: L.marker([h.lat, h.lon], { interactive: false, icon: L.divIcon({ className: 'lab hutnaam', html: `<span>${esc(h.nm)}</span>` }) }).addTo(map) }]); });
   dorpL = Object.entries(S.net.base).map(([nm, a]) => { const p = [0, 1].map(k => a.reduce((s, n) => s + S.net.nodes[n][k], 0) / a.length); return [L.marker(p, { interactive: false, icon: L.divIcon({ className: 'lab dorp', html: `<span>${esc(nm)}</span>` }) }).addTo(map), p]; });
   weerL = (GG ??= B.maakGebieden(S.net)).map(G => [L.marker(G.plek, { interactive: false, icon: L.divIcon({ className: 'lab lucht', html: '<span hidden></span>' }) }).addTo(map), G.plek]);
   S.net.lifts.forEach((l, i) => { const a = l.g[0], b = l.g.at(-1); l.lab = L.marker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], { interactive: false, icon: L.divIcon({ className: 'lab lift', html: `<span>${esc(l.nm)}</span>` }) }).addTo(map); }); z();
 }
-// Namen mogen niet over elkaar heen vallen: schuif ze langs hun lijn, en past het nergens, verberg ze dan. Volgorde: jouw lift, de andere liften, de nummers.
+// Namen mogen niet over elkaar heen vallen: schuif ze langs hun lijn, en past het nergens, verberg ze dan. Volgorde: jouw lift, de andere liften, de nummers. Wat open is, gaat voor.
 function ruim() {
-  const k = map.getZoom(), H = [], bij = n => map.latLngToContainerPoint(n.p);
+  const k = map.getZoom(), H = [], bij = n => map.latLngToContainerPoint(n.p), punt = ({ x, y }) => ({ x, y });
   const eerst = ([, h]) => kijk?.[0] === h.lat && kijk[1] === h.lon;
   for (const [m, , t, n] of [...hutL].sort((a, b) => eerst(b) - eerst(a))) {                    // staan hutten op elkaar, dan één teken: de hut waar je naar kijkt, anders de eerste. Vanaf zoom 16 zie je ze los
-    n.vrij = k >= 13 && !H.some(q => bij(q).distanceTo(bij(n)) < (k < 14 ? 9 : 19)); if (n.vrij) H.push(n); if (!n.vrij) m.remove(); else if (!map.hasLayer(m)) m.addTo(map);
+    n.vrij = k >= 14 && !H.some(q => bij(q).distanceTo(bij(n)) < 19); if (n.vrij) H.push(n); if (!n.vrij) m.remove(); else if (!map.hasLayer(m)) m.addTo(map);
     for (const e of [t.getElement(), n.lab.getElement()?.firstChild]) if (e) e.style.visibility = n.vrij ? '' : 'hidden';
   }
-  const vol = [], op = (x, f) => x.p ? x.p : x.s ? [0, 1].map(k => x.k2[0][k] + (x.k2.at(-1)[k] - x.k2[0][k]) * f) : x.k2[Math.round((x.k2.length - 1) * f)], hier = S.loc?.kind === 'lift' ? [S.net.lifts[S.loc.i]] : [];
-  for (const x of [...hier, ...[...weerL, ...dorpL].map(([lab, p]) => ({ lab, p: plek(p) })), ...[...S.net.lifts].sort((a, b) => b.min - a.min), ...S.net.trails, ...H]) {
-    if (x === H[0]) for (const n of H) { const { x, y } = bij(n); vol.push({ x, y, w: 10, h: 9, n }); }                 // een naam valt niet over het teken van een andere hut
-    const e = x.lab?.getElement()?.firstChild; if (!e?.offsetWidth || x === hier[0] && vol.length) continue;
-    const w = e.offsetWidth / 2 + 2, h = e.offsetHeight / 2 + 2, dy = x.vrij ? 21 : 0, p = f => map.latLngToContainerPoint(op(x, f)).add([0, dy]), f = [.5, .35, .65, .2, .8].find(f => { const { x, y } = p(f); return !vol.some(q => q.n !== x && Math.abs(x - q.x) < w + q.w && Math.abs(y - q.y) < h + q.h); });
-    e.style.visibility = f ? '' : 'hidden'; if (f) { x.lab.setLatLng(op(x, f)); const { x: a, y: b } = p(f); vol.push({ x: a, y: b, w, h }); }
+  const vol = H.map(n => ({ ...punt(bij(n)), w: 10, h: 9, n })), op = (x, f) => x.p ? x.p : x.s ? [0, 1].map(k => x.k2[0][k] + (x.k2.at(-1)[k] - x.k2[0][k]) * f) : x.k2[Math.round((x.k2.length - 1) * f)];
+  const { lifts, trails } = S.net, hier = S.loc?.kind === 'lift' ? lifts[S.loc.i] : null, na = (a, st) => { const d = new Map(a.map((x, i) => [x, +(st[i] === 'closed')])); return (p, q) => d.get(p) - d.get(q); }, nL = na(lifts, S.st.lift);      // wat dicht is, komt na wat open is
+  for (const x of [...hier ? [hier] : [], ...[...weerL, ...dorpL].map(([lab, p]) => ({ lab, p: plek(p) })), ...lifts.filter(l => l !== hier).sort((a, b) => nL(a, b) || b.min - a.min), ...[...trails].sort(na(trails, S.st.trail)), ...H]) {
+    const e = x.lab?.getElement()?.firstChild; if (!e?.offsetWidth) continue;
+    const w = e.offsetWidth / 2 + 2, h = e.offsetHeight / 2 + 2, dy = x.vrij ? 21 : 0, p = f => map.latLngToContainerPoint(op(x, f)).add([0, dy]);
+    const zoek = hut => [.5, .35, .65, .2, .8, .42, .58, .28, .72].find(f => { const { x: a, y: b } = p(f); return !vol.some(q => (hut || !q.n) && q.n !== x && Math.abs(a - q.x) < w + q.w && Math.abs(b - q.y) < h + q.h); }), f = zoek(true) ?? (x.vrij ? undefined : zoek(false));      // een lift of nummer schuift voor een hut opzij als dat kan. Een hutnaam valt nooit over een andere hut
+    e.style.visibility = f ? '' : 'hidden'; if (f) { x.lab.setLatLng(op(x, f)); vol.push({ ...punt(p(f)), w, h }); }
   }
 }
 function dikte(k) {                                                                            // van ver dunne lijnen en geen hutten, van dichtbij dikke: dan blijft het rustig
-  const w = k < 13 ? 2.5 : k < 14 ? 4 : k < 15 ? 5.5 : 7; rand.setStyle({ weight: w + (k < 13 ? 1.5 : 3.5) }); lines.forEach(l => l.setStyle({ weight: w })); liftL.forEach(l => l.setStyle({ weight: Math.min(3, w) })); hutL.forEach(([m]) => { m.setRadius(k < 14 ? 5 : 10); });
+  const w = k < 13 ? 2.5 : k < 14 ? 4 : k < 15 ? 5.5 : 7; rand.setStyle({ weight: w + (k < 13 ? 1.5 : 3.5) }); lines.forEach((l, i) => l.setStyle({ weight: S.st.trail[i] === 'closed' ? Math.max(2, w * .55) : w })); liftL.forEach((l, i) => l.setStyle({ weight: S.st.lift[i] === 'closed' ? 2 : Math.min(3, w) }));
 }
 function renderMap() {
   if (S.laag === 'drie' && !kan3d()) S.laag = 'voor'; const in3d = S.laag === 'drie'; for (const b of document.querySelectorAll('[data-laag]')) { b.setAttribute('aria-pressed', b.dataset.laag === S.laag); if (b.dataset.laag === 'drie') b.hidden = !kan3d(); }
   $('map').hidden = in3d; $('map3d').hidden = !in3d; $('kaart').classList.toggle('drie', in3d); $('uur').step = in3d ? 'any' : 1; if (!in3d) { drie?.uit(); if (morgen3) { morgen3 = false; follow = true; } frame = Math.round(frame); $('uur').value = frame; } $('tip').textContent = in3d ? 'Tik op een berg, draai met één vinger' : 'Tik op een piste, lift of hut'; $('tip').hidden = !!store.get(in3d ? 'tik3' : 'tik', 0);
   if (in3d) return render3();
   if (!map) initMap(); map.invalidateSize(); vormen();
-  S.net.trails.forEach((t, i) => { const x = S.st.trail[i] === 'closed'; lines[i].setStyle({ color: x ? '#7b8794' : COL[t.d], dashArray: x ? '3 7' : null, opacity: x ? .8 : 1 }); });
-  S.net.lifts.forEach((l, i) => { const s = S.st.lift[i]; liftL[i].setStyle({ color: s === 'closed' ? '#b00d20' : s === 'open' ? '#111' : '#69707a', dashArray: s === 'open' ? null : '6 7' }); const c = l.lab.getElement()?.classList; c?.toggle('dicht', s === 'closed'); c?.toggle('hier', S.loc?.kind === 'lift' && S.loc.i === i); }); ruim();
+  const toe = i => S.st.trail[i] === 'closed'; dikte(map.getZoom()); rand.setLatLngs(S.net.trails.filter((t, i) => !toe(i)).map(t => t.k2));      // wat dicht is, staat er dun en grijs bij: open pistes springen eruit
+  S.net.trails.forEach((t, i) => { const x = toe(i); lines[i].setStyle({ color: x ? GRIJS : COL[t.d], dashArray: x ? '4 7' : null }); t.lab?.getElement()?.classList.toggle('dicht', x); });
+  S.net.lifts.forEach((l, i) => { const s = S.st.lift[i]; liftL[i].setStyle({ color: s === 'closed' ? GRIJS : s === 'open' ? '#111' : '#69707a', dashArray: s === 'open' ? null : s === 'closed' ? '4 7' : '6 7' }); const c = l.lab.getElement()?.classList; c?.toggle('dicht', s === 'closed'); c?.toggle('hier', S.loc?.kind === 'lift' && S.loc.i === i); }); ruim();
   if (hlL) hlL.remove(), hlL = null;
   const nieuw = !!S.hl; if (nieuw) route = S.hl, S.hl = null; if (route) lijn(nieuw);
   const p = S.fixes.at(-1); if (p) { me ??= L.circleMarker([p.lat, p.lon], { renderer: ren, interactive: false, radius: 10, color: '#fff', weight: 3, fillColor: '#0a7d3b', fillOpacity: 1 }).addTo(map); me.setLatLng(plek([p.lat, p.lon])).bringToFront(); }
