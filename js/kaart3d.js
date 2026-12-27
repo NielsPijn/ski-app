@@ -1,11 +1,11 @@
 // De 3D-berg bedienen: draaien, zoomen, namen en aantikken. Het tekenen staat in berg3d.js, wat er te zien is geeft app.js. Wordt pas geladen als je 3D kiest.
-// Eén vinger draait om de berg heen, twee vingers zoomen en schuiven, tikken brengt je dichterbij of opent een piste, lift of hut.
+// Eén vinger schuift de kaart. Twee vingers zoomen (uit elkaar) en draaien (twist), en samen dezelfde kant op draaien ze om de berg heen of kantelen ze hem. Tikken brengt je dichterbij of opent een piste, lift of hut.
 import { Berg, wereld } from './berg3d.js';
 const G = Math.PI / 180, klem = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, om = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 export const DICHTBIJ = 9500;                                                               // binnen deze afstand (m) kijk je naar één berg
 const TIK = 8000, DICHT = 110, VER = 27000, STIJL = [4 * G, 78 * G], RUST = 12e3, KALM = 48;              // hoe dichtbij en hoe ver (m), hoe plat en hoe steil, TIK: vanaf waar je pistes en liften kunt aantikken. Voor de accu: na 12 s zonder aanraking staan sneeuw, wolken en stoeltjes stil en wordt er niets meer getekend, en tot die tijd hooguit 20 keer per seconde
-// Hoe het aanvoelt (gekozen, december 2026: het ging te snel). DRAAI: graden per schermbreedte. NALOOP: hoe hard hij na een veeg nog mag draaien (rad/s) en hoe snel dat stopt, samen hooguit 11 graden. SLEEP: hooguit zoveel keer zo snel als je vingers, ook vlak onder de horizon. KNIJP: 1 is precies je vingers. TWIST: pas vanaf deze hoek (rad) draaien twee vingers de berg
-const DRAAI = 105 * G, NALOOP = [1.2, 6], SLEEP = 1.3, KNIJP = .8, TWIST = .28;
+// Hoe het aanvoelt (gekozen, december 2026: het ging te snel). DRAAI: graden per schermbreedte. SAMEN: zoveel punten (px) moeten twee vingers dezelfde kant op voordat ze draaien en kantelen in plaats van zoomen. SLEEP: hooguit zoveel keer zo snel als je vingers, ook vlak onder de horizon. KNIJP: 1 is precies je vingers. TWIST: pas vanaf deze hoek (rad) draaien twee vingers de berg
+const DRAAI = 105 * G, SAMEN = 18, SLEEP = 1.3, KNIJP = .8, TWIST = .28;
 const SCHERP = [[2, 1.5, .7, 1000], [1.5, 1.25, .55, 800], [1.25, 1, .45, 550], [1, 1, .35, 350]];      // punten per schermpunt als je stilstaat, als je beweegt en voor de wolken, en tot hoe ver (m) alle bomen er staan. Is de telefoon te traag, dan een stap grover
 
 export class Kaart3D {
@@ -36,7 +36,7 @@ export class Kaart3D {
   naar(p, d = 1800, ms) { const [x, z] = wereld(p); this.vlieg({ x, z, d, h: this.B.cam.h, p: klem(this.B.cam.p, 25 * G, 45 * G) }, ms); }
   naarRoute(G3) { const P = G3.flat().filter((_, i, a) => i % 4 === 0 || i === a.length - 1).map(p => { const [x, z] = wereld(p); return [x, this.B.hoogte(x, z), z]; }); if (P.length) this.vlieg({ ...this.passend(P, this.B.cam.h, 38 * G, .8) }); }
   vlieg(n, ms = 1100) {
-    const c = this.B.cam, a = { ...c, y: c.y ?? this.B.hoogte(c.x, c.z) }, b = { ...n, y: this.B.hoogte(n.x, n.z), d: klem(n.d, DICHT, VER) }, ver = Math.hypot(a.x - b.x, a.z - b.z); this.vaart = null;
+    const c = this.B.cam, a = { ...c, y: c.y ?? this.B.hoogte(c.x, c.z) }, b = { ...n, y: this.B.hoogte(n.x, n.z), d: klem(n.d, DICHT, VER) }, ver = Math.hypot(a.x - b.x, a.z - b.z);
     this.vlucht = { a, b, t: 0, ms: this.stil || !ms ? 0 : ms + Math.min(900, ver * .12), bult: Math.min(1.1, ver / Math.max(a.d, b.d) * .45), dh: om(b.h - a.h) }; if (!this.vlucht.ms) this.vliegen(1); this.wek();
   }
   vliegen(dt) {
@@ -50,16 +50,18 @@ export class Kaart3D {
   // ---- vingers
   gebaren() {
     const D = this.B.doek, F = new Map(), B = this.B; let g = null, tik = null, raak = null; const pt = e => { const r = D.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    const begin = () => { const L = [...F.values()]; g = null; if (L.length < 1) return; B.cam.y ??= B.hoogte(B.cam.x, B.cam.z); if (L.length === 1) g = { n: 1, p: L[0], schuif: this.muis }; else { const [p, q] = L; g = { n: 2, m: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], l: Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, a: Math.atan2(q[1] - p[1], q[0] - p[0]), dr: 0 }; } if (g.n > 1 || g.schuif) g.anker = this.anker(g.m ?? g.p); };
-    D.addEventListener('pointerdown', e => { D.setPointerCapture?.(e.pointerId); this.muis = e.pointerType === 'mouse' && (e.button === 2 || e.shiftKey); F.set(e.pointerId, pt(e)); raak = null; tik = F.size === 1 && !this.muis ? { p: pt(e), t: e.timeStamp } : null; this.vlucht = this.vaart = null; begin(); this.wek(); });
+    const begin = () => { const L = [...F.values()]; g = null; if (L.length < 1) return; B.cam.y ??= B.hoogte(B.cam.x, B.cam.z); if (L.length === 1) g = { n: 1, p: L[0], wend: this.muis }; else { const [p, q] = L; g = { n: 2, m: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], l: Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, a: Math.atan2(q[1] - p[1], q[0] - p[0]), dr: 0 }; g.m0 = g.m; g.l0 = g.l; g.cam = { ...B.cam }; } if (!g.wend) g.anker = this.anker(g.m ?? g.p); };
+    D.addEventListener('pointerdown', e => { D.setPointerCapture?.(e.pointerId); this.muis = e.pointerType === 'mouse' && (e.button === 2 || e.shiftKey); F.set(e.pointerId, pt(e)); raak = null; tik = F.size === 1 && !this.muis ? { p: pt(e), t: e.timeStamp } : null; this.vlucht = null; begin(); this.wek(); });
+    const wend = (dx, dy) => { const c = B.cam, s = DRAAI / Math.min(520, this.vak.clientWidth); c.h += dx * s; c.p = klem(c.p + dy * s * .7, ...STIJL); };
     D.addEventListener('pointermove', e => {
-      if (!F.has(e.pointerId) || !g) return; const p = pt(e); if (tik && Math.hypot(p[0] - tik.p[0], p[1] - tik.p[1]) > 9) { tik = null; g.p = p; } F.set(e.pointerId, p); if (tik) return; const c = B.cam;
-      if (g.n === 1 && !g.schuif) { const dx = p[0] - g.p[0], dy = p[1] - g.p[1], dt = Math.max(8, e.timeStamp - (g.t ?? 0)), s = DRAAI / Math.min(520, this.vak.clientWidth); c.h += dx * s; c.p = klem(c.p + dy * s * .7, ...STIJL); g.v = mix(g.v ?? 0, dx * s / dt * 1000, .5); g.p = p; g.t = e.timeStamp; }
+      if (!F.has(e.pointerId) || !g) return; const p = pt(e); if (tik && Math.hypot(p[0] - tik.p[0], p[1] - tik.p[1]) > 9) { tik = null; g.p = p; if (g.n === 1 && !g.wend) g.anker = this.anker(p); } F.set(e.pointerId, p); if (tik) return;
+      if (g.wend && g.n === 1) { wend(p[0] - g.p[0], p[1] - g.p[1]); g.p = p; }
       else if (g.n === 1) { if (!this.schuif(g.anker, p, g.p)) g.anker = this.anker(p); g.p = p; }
-      else { const [q, r] = [...F.values()], m = [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1, a = Math.atan2(r[1] - q[1], r[0] - q[0]), da = om(a - g.a); if (!this.schuif(g.anker, m, g.m)) g.anker = this.anker(m); this.dichter(g.anker, (g.l / l) ** KNIJP); g.dr += da; if (Math.abs(g.dr) > TWIST || g.los) { g.los = true; this.rond(g.anker, -da); } g.l = l; g.a = a; g.m = m; }
+      else { const [q, r] = [...F.values()], m = [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1, a = Math.atan2(r[1] - q[1], r[0] - q[0]), da = om(a - g.a), weg = Math.hypot(m[0] - g.m0[0], m[1] - g.m0[1]), wijd = Math.abs(l - g.l0); if (!g.soort && (wijd > 10 || Math.abs(g.dr) > TWIST)) g.soort = 'zoom'; if ((!g.soort || g.soort === 'zoom' && !g.los && wijd < 30) && weg > SAMEN && weg > 1.5 * wijd) { g.soort = 'wend'; Object.assign(B.cam, g.cam); g.m = g.m0; }      // een browser meldt je vingers één voor één, dus het begin van samen schuiven lijkt even op knijpen
+        if (g.soort === 'wend') { wend(m[0] - g.m[0], m[1] - g.m[1]); g.l = l; g.a = a; g.m = m; B.vuil = true; this.wek(); return; } if (!g.soort) { g.dr += da; g.a = a; g.m = m; g.anker = this.anker(m); return; } if (!this.schuif(g.anker, m, g.m)) g.anker = this.anker(m); this.dichter(g.anker, (g.l / l) ** KNIJP); g.dr += da; if (Math.abs(g.dr) > TWIST || g.los) { g.los = true; this.rond(g.anker, -da); } g.l = l; g.a = a; g.m = m; }
       B.vuil = true; this.wek();
     });
-    const op = e => { if (!F.delete(e.pointerId)) return; if (e.type === 'pointerup' && tik && e.timeStamp - tik.t < 600) { raak = tik.p; tik = null; g = null; return; } if (g?.n === 1 && !g.schuif && Math.abs(g.v ?? 0) > .25 && e.timeStamp - g.t < 60 && !this.stil) this.vaart = klem(g.v, -NALOOP[0], NALOOP[0]); else if (g && (g.n > 1 || g.schuif)) this.vast(); tik = null; if (g?.n > 1 && F.size === 1) g = null; else begin(); this.wek(); };      // laat je na het knijpen één vinger liggen, dan doet die niets meer: anders draait de berg nog een stuk weg
+    const op = e => { if (!F.delete(e.pointerId)) return; if (e.type === 'pointerup' && tik && e.timeStamp - tik.t < 600) { raak = tik.p; tik = null; g = null; return; } if (g && !tik && !g.wend && g.soort !== 'wend') this.vast(); tik = null; if (g?.n > 1 && F.size === 1) g = null; else begin(); this.wek(); };      // laat je na het knijpen één vinger liggen, dan doet die niets meer: anders draait de berg nog een stuk weg
     D.addEventListener('click', () => { const p = raak; raak = null; if (p) this.raak(...p); });      // pas bij click: ging het blad al bij pointerup open, dan sloot deze click het meteen weer
     D.addEventListener('pointerup', op); D.addEventListener('pointercancel', op); D.addEventListener('contextmenu', e => e.preventDefault()); D.addEventListener('gesturestart', e => e.preventDefault());
     D.addEventListener('wheel', e => { e.preventDefault(); this.vlucht = null; B.cam.y ??= B.hoogte(B.cam.x, B.cam.z); this.dichter(this.anker(pt(e)), Math.exp(klem(e.deltaY, -120, 120) * .0022)); this.vast(); B.vuil = true; this.wek(); }, { passive: false });
@@ -111,8 +113,8 @@ export class Kaart3D {
   uit() { this.aan = false; cancelAnimationFrame(this.raf); clearTimeout(this.pauze); this.raf = this.pauze = 0; }
   lus(nu) {
     this.raf = 0; if (!this.aan) return; if (nu - (this.getekend ?? 0) < 10) { this.raf = requestAnimationFrame(this.lus); return; } const dt = Math.min(.1, Math.max(0, (nu - this.vorig) / 1000)), B = this.B; this.vorig = nu;
-    if (this.vlucht) this.vliegen(dt); if (this.vaart) { const e = Math.exp(-NALOOP[1] * dt); B.cam.h += this.vaart * (1 - e) / NALOOP[1]; this.vaart *= e; if (Math.abs(this.vaart) < .03) this.vaart = null; B.vuil = true; }
-    const druk = this.vlucht || this.vaart || nu - this.laatst < 250, leeft = !this.stil && nu - this.laatst < RUST && B.leeft();
+    if (this.vlucht) this.vliegen(dt);
+    const druk = this.vlucht || nu - this.laatst < 250, leeft = !this.stil && nu - this.laatst < RUST && B.leeft();
     if (druk && B.vuil) this.bewoog = nu; const px = this.scherp(nu - (this.bewoog ?? -1e4) < 250); if (px !== B.px) { B.px = px; B.vuil = true; }       // bewegen mag iets grover, dat zie je niet. Sta je stil, dan één scherp beeld
     const anders = B.vuil || !!B.wacht; if (leeft) this.klok += dt; if (anders || leeft && nu - (this.getekend ?? 0) > KALM - 8) { this.meet(nu, druk); B.druk = druk; B.teken(this.klok); if (B.S?.oud) B.vuil = true; this.getekend = nu; this.beelden = (this.beelden ?? 0) + 1; }
     if (anders) { const schik = nu - (this.geschikt ?? 0) > 140 || !druk; if (schik) { this.geschikt = nu; this.keuze(); } this.plaats(schik); this.kompas?.(B.cam.h, B.s); if (this.ik) this.plaatsIk(); this.naBeeld = 1;

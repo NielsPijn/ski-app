@@ -613,7 +613,7 @@ function dikte(k) {                                                             
 }
 function renderMap() {
   if (S.laag === 'drie' && !kan3d()) S.laag = 'voor'; const in3d = S.laag === 'drie'; for (const b of document.querySelectorAll('[data-laag]')) { b.setAttribute('aria-pressed', b.dataset.laag === S.laag); if (b.dataset.laag === 'drie') b.hidden = !kan3d(); }
-  $('map').hidden = in3d; $('map3d').hidden = !in3d; $('kaart').classList.toggle('drie', in3d); $('uur').step = in3d ? 'any' : 1; if (!in3d) { drie?.uit(); if (morgen3) { morgen3 = false; follow = true; } frame = Math.round(frame); $('uur').value = frame; } $('tip').textContent = in3d ? 'Tik op een berg, draai met één vinger' : 'Tik op een piste, lift of hut'; $('tip').hidden = !!store.get(in3d ? 'tik3' : 'tik', 0);
+  $('map').hidden = in3d; $('map3d').hidden = !in3d; $('kaart').classList.toggle('drie', in3d); $('uur').step = in3d ? 'any' : 1; if (!in3d) { drie?.uit(); if (morgen3) { morgen3 = false; follow = true; } frame = Math.round(frame); $('uur').value = frame; } $('tip').textContent = in3d ? 'Schuif met één vinger, zoom en draai met twee' : 'Tik op een piste, lift of hut'; $('tip').hidden = !!store.get(in3d ? 'tik3' : 'tik', 0);
   gaBij(); if (in3d) return render3();
   if (!map) initMap(); map.invalidateSize(); vormen();
   const toe = i => S.st.trail[i] === 'closed'; dikte(map.getZoom()); rand.setLatLngs(S.net.trails.filter((t, i) => !toe(i)).map(t => t.k2));      // wat dicht is, staat er dun en grijs bij: open pistes springen eruit
