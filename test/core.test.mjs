@@ -1,7 +1,7 @@
 // node test/core.test.mjs   Rekent met het echte netwerk en de echte liftstand van 25-12-2026, 09:41 en 13:41.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import * as C from '../js/core.js'; import { APP, now, want } from '../tools/versie.mjs'; import { existsSync } from 'node:fs'; import * as G from '../js/gpx.js'; import * as B from '../js/gebied.js'; import * as Z from '../js/zicht.js'; import { skiDay, toGpx, trace } from './skidag.mjs'; import { Terrain, RASTER, sunPos, when } from '../js/terrain.js'; import { veeg } from '../js/berg3d.js';
+import * as C from '../js/core.js'; import { APP, now, want } from '../tools/versie.mjs'; import { existsSync } from 'node:fs'; import * as G from '../js/gpx.js'; import * as B from '../js/gebied.js'; import * as Z from '../js/zicht.js'; import * as Sn from '../js/sneeuw.js'; import { skiDay, toGpx, trace } from './skidag.mjs'; import { Terrain, RASTER, sunPos, when } from '../js/terrain.js'; import { veeg } from '../js/berg3d.js';
 const J = p => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const net = C.makeNet(J('../data/net.json')), today = J('./liftstand.json'), midday = J('./liftstand-middag.json').files;
 const L = nm => { const i = net.lifts.findIndex(l => l.nm === nm); assert(i >= 0, nm); return i; };
@@ -236,7 +236,6 @@ test('tweede weerbericht: zelfde vorm, zelfde uur, en onbekend blijft onbekend',
   const w = C.metWeer([{ properties: { timeseries: [uur(9, -1, .5), uur(10, -2, 1), uur(11, -3, 0), uur(12, -4)] } }, { properties: { timeseries: [uur(10, -5, 2), uur(11, -6, 0)] } }]);
   assert.deepEqual(w[0], { time: ['2026-12-26T11:00', '2026-12-26T12:00'], T: [-2, -3], P: [null, 1], c: [50, 55], g: [null, null], h: [null, null], d: [null, null] }, 'plaatselijke tijd, en neerslag bij het uur dat voorbij is'); assert.deepEqual(w[1].time, w[0].time);
   assert.equal(C.metWeer([{ properties: { timeseries: [{ ...uur(9, 1, 0), time: '2027-07-01T09:00:00Z' }] } }])[0].time[0], '2027-07-01T11:00', 'zomertijd'); assert.throws(() => C.metWeer([{ properties: { timeseries: [] } }]));
-  const v = { T: -5, P: 0, cloud: .2 }; assert.equal(C.snow({ ...v, fresh: null, rain: null, melt: null }, .5, 660), null, 'niet bekend hoeveel er viel: geen oordeel over de sneeuw'); assert(C.snow({ ...v, fresh: 0, rain: 0, melt: false }, .5, 660)); assert.equal(C.snow({ ...v, T: 3, fresh: null }, .5, 660).label, 'papperig', 'warm is warm');
 });
 
 // Nagemaakte wolkenladder: f(hoogte in m) geeft de luchtvochtigheid
@@ -252,6 +251,38 @@ test('wolken: het beeld klopt met wat de webcam en de toppen zeggen', () => {
   const a = Z.maakWolken(droog, cam(true))(...daar); assert(bij(a, 1900) > .7, 'de webcam zit in de mist, dus daar hangt een wolk'); const b = Z.maakWolken(nat, cam(false))(...daar); assert(bij(b, 1800) < .3, 'de webcam is vrij, dus daar geen wolk'); assert(bij(Z.maakWolken(nat)(...daar), 1800) > .9);
   assert(bij(Z.maakWolken(null, cam(true))(...daar), 1900) > .7, 'ook zonder verwachting'); assert.equal(Z.maakWolken(null)(...daar), null); assert(bij(Z.maakWolken(nat, [], () => .05)(...daar), 1800) < .1, 'heldere lucht volgens het weerbericht: geen dek');
 });
+// ---------- hoe ligt de sneeuw ----------
+// Nagemaakt weer voor de sneeuw: f(uur vanaf middernacht van dag -3, plek) => { t, d, p, z }. Daarna komt de verwachting, zelfde vorm
+const snP = Sn.plekken(net, GG), snST = Sn.stukken(net, B.gebiedVan), snT = Array.from({ length: 96 }, (_, h) => dag0 - 72 * 36e5 + h * 36e5), snNu = 72 + 9;
+const snRij = f => { const W = snP.map(p => snT.map((_, h) => ({ t: -5, d: -8, p: 0, z: 0, ...f(h, p) }))), k = q => W.map(r => r.map(x => x[q])), was = { T: snT.slice(0, snNu + 1), t: k('t'), d: k('d'), p: k('p'), z: k('z') }, w = { T: snT.slice(snNu - 3), t: W.map(r => r.slice(snNu - 3).map(x => x.t)), rv: W.map(r => r.slice(snNu - 3).map(x => 100 * Math.exp(17.62 * x.d / (243.12 + x.d) - 17.62 * x.t / (243.12 + x.t)))), p: W.map(r => r.slice(snNu - 3).map(x => x.p)), nat: W.map(r => r.slice(snNu - 3).map(x => x.t > 1 ? x.p : 0)), z: W.map(r => r.slice(snNu - 3).map(x => x.z)) }; return Sn.reeks(was, w, snP); };
+const snF = (f, tik) => Sn.maakSneeuw(snRij(f), snP, snST, dag0, () => 0, tik), snIn = (F, g, t, ok = () => true) => Sn.samen(GG[g].p.flatMap(i => F(i, t)).filter(ok));
+test('sneeuw: koud, dooi, vorst, regen en verse sneeuw geven elk hun eigen ondergrond', () => {
+  assert.equal(snIn(snF(() => ({})), FLA, 600).k, 'strak', 'dagen koud en droog');
+  assert.equal(snIn(snF(h => h > 60 ? { t: 4, d: 2 } : {}), FLA, 600).k, 'nat', 'een halve dag dooi');
+  const vorst = snF(h => h > 54 && h < 74 ? { t: 4, d: 2 } : {}); assert.equal(snIn(vorst, FLA, 540).k, 'ijs', 'dooi en dan vorst');
+  assert.equal(snIn(snF(h => h === 70 ? { t: 3, d: 3, p: 6 } : { t: -4, d: -5 }), FLA, 540).k, 'ijs', 'regen op koude sneeuw');
+  const vers = snIn(snF(h => h > 72 && h < 79 ? { d: -5, p: 2 } : {}), FLA, 540); assert.equal(vers.k, 'vers'); assert(vers.vers > 10 && vers.vers < 14, 'ongeveer 12 cm');
+  assert.equal(snIn(snF(h => h > 54 && h < 74 ? { t: 4, d: 2 } : h > 74 && h < 80 ? { p: 2, d: -5 } : {}), FLA, 540).k, 'vers', 'verse sneeuw dekt het ijs af');
+  assert.equal(snIn(snF(h => h > 40 && h < 58 ? { p: 2, d: -5 } : {}), FLA, 540).k, 'strak', "'s avonds gewalst: niet meer los");
+});
+test('sneeuw: onderin anders dan boven, en later op de dag anders dan nu', () => {
+  const X = snIn(snF((h, p) => h > 60 && p.m < 1500 ? { t: 3, d: 1 } : {}), FLA, 600); assert.equal(X.boven, 'strak'); assert.equal(X.onder, 'nat'); assert(X.grens >= 1000 && X.grens <= 1700, `grens ${X.grens}`);
+  const D = snF(h => h > 83 ? { t: 5, d: 3 } : {}), c = { ...gc(600), sneeuw: D }, o = B.omslag(net, GG[FLA], 600, c); assert(o.om && ['zacht', 'nat'].includes(o.om.k) && o.om.t >= 690 && o.om.t <= 840, JSON.stringify(o)); assert.equal(B.omslag(net, GG[FLA], 600, { ...c, sneeuw: snF(() => ({})) }).om, null, 'blijft het gelijk, dan geen omslag');
+  const steil = x => snST.flat().some(s => s.ele === x.ele && s.hel > .25), nat = snF(h => h > 60 ? { t: 4, d: 2 } : {}), b = t => snIn(nat, FLA, t, steil).bult; assert(b(540) === 0 && b(900) > .5, `bulten groeien overdag: ${b(540)} en ${b(900)}`); assert(snIn(snF(() => ({})), FLA, 900).bult < .05, 'koude harde sneeuw geeft geen bulten');
+});
+test('sneeuw: wat jij doorgeeft gaat voor, daar en een paar uur', () => {
+  const tik = [{ g: FLA, laag: 1000, hoog: 1500, van: 600, tot: 780, k: 'ijs', bult: null }], F = snF(() => ({}), tik), bij = (g, t, a, b) => snIn(F, g, t, x => x.ele >= a && x.ele <= b); assert.equal(bij(FLA, 660, 1000, 1500).k, 'ijs'); assert.equal(bij(FLA, 660, 1000, 1500).jij, 600);
+  assert.equal(bij(FLA, 800, 1000, 1500).k, 'strak', 'na drie uur telt de schatting weer'); assert.equal(bij(FLA, 660, 1550, 2000).k, 'strak', 'hoger niet'); assert.equal(bij(WAG, 660, 1000, 1500).k, 'strak', 'andere kant niet');
+});
+test('sneeuw: onbekend blijft onbekend', () => {
+  assert.equal(Sn.reeks(null, null, snP), null); const D = snRij(() => ({})); assert.equal(Sn.reeks({ T: snT.slice(0, 30), t: snP.map(() => Array(30).fill(-3)), d: snP.map(() => Array(30).fill(-4)), p: snP.map(() => Array(30).fill(0)), z: snP.map(() => Array(30).fill(0)) }, { T: snT.slice(60), t: [], rv: [], p: [], nat: [], z: [] }, snP), null, 'een gat van een dag vullen we niet');
+  assert.equal(Sn.maakSneeuw(D, snP, snST, dag0 + 5 * 864e5, null)(0, 600), null, 'te ver vooruit'); assert.equal(Sn.samen([]), null); const o = waar('Achterjet', 660).goed[0]; assert.equal(o.sneeuw, null); assert(Number.isFinite(o.cijfer)); assert.throws(() => Sn.lees('was', { features: [], timestamps: [] }, 15));
+  assert.equal(snP.length, 15); assert(Sn.adres('was', snP, dag0, dag0 + 36e5).includes('inca-v2-1h-1km?parameters=2t,2d,tp,ssrd&start=2026-12-27T23:00&end=2026-12-28T00:00&lat_lon=')); assert(Math.abs(Sn.dauw(0, 50) + 9.2) < .3 && Math.abs(Sn.natteBol(2, -3) + .1) < .5, `${Sn.dauw(0, 50)} ${Sn.natteBol(2, -3)}`);
+});
+test('gebieden: sneeuw weegt zwaarder dan zon, en zicht ook', () => {
+  const vlak = { sun: () => .5 }, S2 = (a, b) => i => [{ len: net.trails[i].len, ele: 1500, k: gb(i) === FLA ? a : b, bult: false, jij: null, vers: 0 }], w = (x, a = FLA, b = WAG) => { const g = waar('Achterjet', 660, x).goed, v = n => g.find(o => o.G.g === n).cijfer; return v(a) - v(b); };
+  assert(w({ ...vlak, sneeuw: S2('strak', 'ijs') }) > .15, 'ijs is slechter dan strak'); assert(w({ sun: i => gb(i) === FLA ? .3 : .8, sneeuw: S2('strak', 'ijs') }) > 0, 'liever strak in de schaduw dan ijs in de zon');
+});
 test('waar begint een piste: niet halverwege, ook niet als er even een andere piste tussen zit', () => {
   const p = (id, a, b, no, len = 100, d = 'r') => ({ id, a, b, no, d, len, g: [] }), m = C.makeNet({ nodes: Array(9).fill([0, 0, 0]), lifts: [], walks: [{ a: 3, b: 4, len: 50 }], huts: [], trails: [p(0, 0, 1, '5'), p(1, 1, 2, '6'), p(2, 2, 3, '5'), p(3, 4, 5, '5'), p(4, 1, 5, '5', 100, 'b'), p(5, 5, 6, null), p(6, 7, 8, '5')] });
   assert.deepEqual(C.begin(m), [0, 1, 4, 6]); const B = C.begin(net).map(i => net.trails[i]); assert(B.length > 57 && B.length < 90 && B.every(t => t.no), `${B.length} beginpunten`); log('beginpunten', B.length);
@@ -262,7 +293,7 @@ test('3D: schaduw van de bergen hetzelfde als in de rest van de app', () => {
   assert(gelijk / tot > .96, `${(gelijk / tot * 100).toFixed(1)}% gelijk`); log('schaduw gelijk', gelijk / tot);
 });
 test('offline: alles staat in sw.js en de versie hoort bij de inhoud', () => {
-  const at = p => new URL('../' + p, import.meta.url), html = readFileSync(at('index.html'), 'utf8'), used = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map(m => m[1]), mods = ['js/app.js', 'js/core.js', 'js/terrain.js', 'js/gebied.js', 'js/zicht.js', 'js/kaart3d.js', 'js/berg3d.js'].flatMap(f => [...readFileSync(at(f), 'utf8').matchAll(/(?:from |import\()'\.\/(.+?)'|'(data\/.+?)'/g)].map(m => m[2] ?? 'js/' + m[1]));
+  const at = p => new URL('../' + p, import.meta.url), html = readFileSync(at('index.html'), 'utf8'), used = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map(m => m[1]), mods = ['js/app.js', 'js/core.js', 'js/terrain.js', 'js/gebied.js', 'js/zicht.js', 'js/sneeuw.js', 'js/kaart3d.js', 'js/berg3d.js'].flatMap(f => [...readFileSync(at(f), 'utf8').matchAll(/(?:from |import\()'\.\/(.+?)'|'(data\/.+?)'/g)].map(m => m[2] ?? 'js/' + m[1]));
   for (const f of [...used, ...mods, 'data/net.json']) assert(APP.includes(f), f + ' ontbreekt in APP'); for (const f of APP) assert(f === './' || existsSync(at(f)), f); assert.equal(now, want, 'draai node tools/versie.mjs');
 });
 

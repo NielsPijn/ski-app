@@ -1,6 +1,8 @@
 // Rekenkern: netwerk, liftstatus, afdalingen, terugweg, hutten. Geen scherm, geen netwerkverzoeken.
 // Tijden zijn minuten na middernacht (Oostenrijkse tijd). Getest met: node test/core.test.mjs
 
+import { samen } from './sneeuw.js';
+
 export const hm = m => { m = Math.round(m); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 const rad = Math.PI / 180;
 export const dist = (a, b) => Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 111320 * Math.cos(47.32 * rad));
@@ -168,20 +170,6 @@ export function metWeer(list) {
     return { time: U.map(u => F.format(new Date(u.time)).replace(' ', 'T')), T: d.map(x => x.air_temperature ?? null), P: U.map((u, i) => i ? U[i - 1].data.next_1_hours.details?.precipitation_amount ?? null : null), c: d.map(x => x.cloud_area_fraction ?? null), g: leeg, h: leeg, d: leeg }; });   // neerslag hoort bij Open-Meteo bij het uur dat voorbij is, hier bij het uur dat komt
 }
 
-// ---------- sneeuw (vuistregel) ----------
-export function snow(w, sun, t) {
-  if (!w || w.T == null) return null;                                                        // alleen een webcambeeld zegt niets over de sneeuw
-  const surf = w.T + 7 * (sun ?? .5) * (1 - .8 * w.cloud);
-  if (w.P > .2 && w.T > 1) return { label: 'nat door regen', q: 2 };
-  if (surf > 1.5) return { label: 'papperig', q: 4 };
-  if (w.fresh == null) return null;                                                           // viel er sneeuw, of dooide het? Dan zegt de temperatuur alleen niet genoeg
-  if (w.fresh >= 10 && surf < 0) return { label: 'verse sneeuw', q: 9 };
-  if ((w.melt || w.rain > 1) && w.T < -1) return { label: 'hard, kans op ijs', q: 3 };
-  if (w.fresh >= 3) return { label: 'zacht', q: 8 };
-  const q = (w.T < -1 ? 7 : 6) - (t >= 14 * 60 ? 1 : 0);
-  return { label: w.T < -1 ? 'stevig' : 'stevig tot zacht', q };
-}
-
 // ---------- afdalingen ----------
 const sameRun = (x, t) => x?.t === 'p' && x.d === t.d && x.no === t.no && (t.no !== '' || x.nm === t.nm);
 export const steps = (net, path) => {
@@ -196,7 +184,7 @@ export const steps = (net, path) => {
   const s = r.filter((x, i) => x.t !== 'p' || x.len >= 120 || r.length < 3 || !(r[i - 1]?.t === 'p' || r[i + 1]?.t === 'p'));
   return s.reduce((o, x) => { const l = o.at(-1); if (x.t === 'p' && sameRun(l, x)) { l.len += x.len; l.ids.push(...x.ids); } else o.push({ ...x }); return o; }, []);
 };
-// c: { st, allow, t, day, sun(i,min), weather(ele,min,[lat,lon]), done:Set, late, neck }
+// c: { st, allow, t, day, sun(i,min), weather(ele,min,[lat,lon]), sneeuw(i,min) uit sneeuw.js, done:Set, late, neck }
 export function descents(net, start, c) {
   const board = net.nodes.map(() => []);
   net.lifts.forEach((l, i) => { if (c.st.lift[i] !== 'closed') { board[l.s[0]].push(i); if (l.both) board[l.s.at(-1)].push(i); } });
@@ -219,15 +207,16 @@ export function descents(net, start, c) {
   }
   const list = [], tiny = [];
   for (const o of found.values()) {
-    let len = 0, min = 0, sun = 0, inc = 0, sunny = true, fresh = 0, unk = 0, ele = 0, la = 0, lo = 0;
+    let len = 0, min = 0, sun = 0, inc = 0, sunny = true, sn = [], fresh = 0, unk = 0, ele = 0, la = 0, lo = 0;
     for (const e of o.path) {
       const m = emin(net, e, RULES.ski, 0);
       if (e.t === 'p') {
         const t = T(e.i), s = S(e.i, c.t + min + m / 2); len += t.len;
         if (s == null) sunny = false; else sun += s * t.len;
+        const q = c.sneeuw?.(e.i, c.t + min + m / 2); sn = q && sn ? [...sn, ...q] : null;
         if (!c.done.has(t.id)) fresh += t.len;
         if (c.st.trail[e.i] === 'unknown') unk += t.len;
-        const [p, q] = [net.nodes[t.a], net.nodes[t.b]]; ele += (p[2] + q[2]) / 2 * t.len; la += (p[0] + q[0]) / 2 * t.len; lo += (p[1] + q[1]) / 2 * t.len;
+        const [p, r] = [net.nodes[t.a], net.nodes[t.b]]; ele += (p[2] + r[2]) / 2 * t.len; la += (p[0] + r[0]) / 2 * t.len; lo += (p[1] + r[1]) / 2 * t.len;
       }
       min += m;
     }
@@ -235,7 +224,7 @@ export function descents(net, start, c) {
     if (!len) continue;
     const q = board[o.end].map(i => ({ i, ...queue(net, i, c, c.t + min) })).map(q => ({ ...q, early: c.t + min < opens(net, q.i, c.day) })).sort(best);
     const w = c.weather?.(ele / len, c.t + min / 2, [la / len, lo / len]) ?? null, s = sunny ? sun / len : null;
-    (len < 250 || drop < 40 ? tiny : list).push({ ...o, len, min, drop, sun: s, real: s == null ? null : s * (1 - .85 * (w?.cloud ?? 0)), w, snow: snow(w, s, c.t), fresh: fresh / len, unknown: unk / len, lifts: q,
+    (len < 250 || drop < 40 ? tiny : list).push({ ...o, len, min, drop, sun: s, real: s == null ? null : s * (1 - .85 * (w?.cloud ?? 0)), w, snow: samen(sn), fresh: fresh / len, unknown: unk / len, lifts: q,
       slack: c.late ? (c.late[o.end] < 0 ? -Infinity : c.late[o.end] - (c.t + min)) : null, steps: steps(net, o.path) });
   }
   if (!list.length) list.push(...tiny);                                                       // een kort stukje naar een andere lift noemen we alleen als er niets anders is
@@ -254,9 +243,9 @@ export function overlap(net, a, b) {   // deel van de kortste afdaling dat ook i
   const ids = new Set(a.path.filter(e => e.t === 'p').map(e => e.i));
   return b.path.filter(e => e.t === 'p' && ids.has(e.i)).reduce((s, e) => s + net.trails[e.i].len, 0) / Math.min(a.len, b.len);
 }
-// focus: Set van 'zon' | 'sneeuw' | 'rustig' | 'nieuw'. Zonder keuze telt alles ongeveer even zwaar.
+// focus: Set van 'zon' | 'sneeuw' | 'rustig' | 'nieuw'. Zonder keuze telt de sneeuw het zwaarst.
 export function rank(net, list, focus = new Set()) {
-  const W = { zon: 1, sneeuw: 1, rustig: 1, nieuw: .7 };
+  const W = { sneeuw: 1.4, zon: 1, rustig: .5, nieuw: .7 };
   for (const o of list) {
     const v = { zon: o.real, sneeuw: o.snow ? o.snow.q / 10 : null, rustig: 1 - o.lifts[0].level / 2, nieuw: o.fresh };
     let s = 0, tot = 0;

@@ -22,7 +22,9 @@ button.hoofd,button[aria-pressed=true]{background:var(--ink)!important;color:var
 [aria-pressed=true]{--let:#ffc46b;--sneeuw:#8fbdf0;--zonrand:#ffc72c}@media(prefers-color-scheme:dark){[aria-pressed=true]{--let:#a35200;--sneeuw:#3a78bd;--zonrand:#d98900}}
 :focus-visible{outline:3px solid var(--blauw);outline-offset:2px}
 .rij{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.rij.vast>*{flex:1 1 0}.rij.vast>.hoofd{flex-grow:1.7}
-.keus{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 12px}.keus button{background:var(--zacht);flex-direction:column;gap:4px;min-height:62px;padding:7px 2px;font-size:clamp(13px,3.85vw,15px)}.keus.drie button[aria-pressed=true]{background:var(--zacht)!important;color:var(--ink)}.keus.drie button[aria-pressed=false]{opacity:.5}.cijfers>:nth-child(5){grid-column:span 2}.keus.drie{grid-template-columns:repeat(3,1fr)}.keus.drie button{gap:6px;padding:10px 4px;font-size:16px}
+.keus{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 12px}.keus button{background:var(--zacht);flex-direction:column;gap:4px;min-height:62px;padding:7px 2px;font-size:clamp(13px,3.85vw,15px)}.keus.drie button[aria-pressed=true]{background:var(--zacht)!important;color:var(--ink)}.keus.drie button[aria-pressed=false]{opacity:.5}.cijfers>:nth-child(5){grid-column:span 2}
+.keus.tik{grid-template-columns:repeat(3,1fr)}.keus.tik button{min-height:52px;font-size:16px}
+.keus.drie{grid-template-columns:repeat(3,1fr)}.keus.drie button{gap:6px;padding:10px 4px;font-size:16px}
 
 .kop{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}.kop p{margin:0}.kop h1{font-size:20px;letter-spacing:-.01em}.kop button{background:var(--glas)}
 .blok{margin:0 0 20px}.kaartje{position:relative;padding:15px 34px 15px 0;border-top:1px solid var(--line)}.kopje+.kaartje{border-top:0;padding-top:6px}.kaartje h2{font-size:19px}.kaartje>.mut{margin:7px 0 0}.kaartje ul.f{margin-top:5px}details{border-top:1px solid var(--line)}details+details{border-bottom:1px solid var(--line)}
