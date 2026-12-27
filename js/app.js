@@ -217,7 +217,7 @@ const stepList = st => `<ol class="st">${st.map(s => s.t === 'p' ? `<li>${badge(
 const title = o => { const p = o.steps.filter(s => s.t === 'p'), big = p.filter(s => s.len > .12 * o.len); return up(uniq((big.length ? big : p).map(naam)).slice(0, 3).join(', ')); };
 function sheet(kop, html, on) { $('bladin').innerHTML = `<header class="bkop">${kop.startsWith('<') ? kop : `<h1>${kop}</h1>`}<button data-dicht aria-label="Sluiten">${ic('sluit')}</button></header>${html}`; on?.($('bladin')); drie?.uit(); if (!$('blad').open) $('blad').showModal(); $('bladin').focus({ preventScroll: true }); $('blad').scrollTop = 0; }
 const closeSheet = () => $('blad').open && $('blad').close();
-$('blad').addEventListener('close', () => { if (S.tab === 'kaart' && S.laag === 'drie') drie?.open(); });
+$('blad').addEventListener('close', () => { naPlek = null; if (S.tab === 'kaart' && S.laag === 'drie') drie?.open(); });
 $('blad').addEventListener('click', e => { if (e.target === $('blad') || e.target.closest('[data-dicht]')) closeSheet(); });
 { let y = null; const b = $('blad'), dy = e => Math.max(0, e.changedTouches[0].clientY - y);                                 // aan de bovenkant omlaag vegen sluit ook, zoals overal op de iPhone
   b.addEventListener('touchstart', e => { y = e.target.closest('.bkop') && !e.target.closest('button') ? e.touches[0].clientY : null; }, { passive: true });
@@ -376,11 +376,11 @@ function gebiedSheet(n) {
   const o = advies[n], G = o.G, l = G.liften.filter(i => S.st.lift[i] === 'open').length, vs = toen(), niet = [...onbekend(o), ...(o.mist && verderop(o) ? ['of het hier ook mistig is'] : []), 'hoe lang de rijen zijn', ...(o.sneeuw ? ['hoe de sneeuw er echt bij ligt'] : [])], x = camera(), cam = x && o.mist != null;
   sheet(esc(up(KANT(G.g))), `<div class="blok"><p class="mut">${o.hier ? 'Dit komende uur' : `Rond ${hm(o.t0)}, en het uur daarna`}</p><ul class="f">${redenen(o, true)}</ul></div>
     <div class="blok"><dl>${o.sneeuw ? `<dt>Waarom deze sneeuw</dt><dd>${waaromSneeuw(G)} Hoe hij ligt, is daaruit geschat.</dd>` : ''}<dt>Bekend</dt><dd>${vs ? `${l} van de ${G.liften.length} liften ${vers() ? 'open' : 'waren open'}, stand van ${vs}.` : 'Geen liftstand.'}${cam ? ` Webcam bij Flying Mozart 2, ${hm(x.m)}: ${BERG[x.weer].toLowerCase()}.` : ''}</dd><dt>Verwacht</dt><dd>${o.wolk != null || o.T != null ? `Weerbericht van ${weerVan()}${o.T != null ? `: ${graad(o.T)}${o.stoot != null ? `, windstoten ${Math.round(o.stoot)} km/u` : ''}` : ''}. ` : ''}Zon en schaduw komen uit de zonnestand en de bergen. ${o.luw != null && o.stoot >= B.WEEG.hard ? 'Of het er uit de wind ligt, is berekend met de vorm van de bergen. ' : ''}Kans op een rij is een inschatting.</dd><dt>Weet ik niet</dt><dd>${up(enz(niet))}.</dd></dl></div>
-    ${o.r && !o.hier ? `<div class="blok"><h2>Zo kom je er</h2>${stepList(C.steps(S.net, o.r.pad))}<div class="rij vast"><button class="hoofd" data-doel="${G.g}">Deze kant op</button><button data-weg-kaart>${ic('kaart')}Kaart</button></div></div>` : ''}`, b => { const k = b.querySelector('[data-weg-kaart]'); if (k) k.onclick = () => { kijk = null; S.hl = o.r.pad; closeSheet(); show('kaart'); }; });
+    ${o.r && !o.hier ? `<div class="blok"><h2>Zo kom je er</h2>${stepList(C.steps(S.net, o.r.pad))}<div class="rij vast"><button class="hoofd" data-doel="${G.g}">Deze kant op</button><button data-weg-kaart>${ic('kaart')}Kaart</button></div></div>` : ''}`, b => { const k = b.querySelector('[data-weg-kaart]'); if (k) k.onclick = () => opKaart({ kop: 'Naar ' + KANT(G.g), min: o.r.min, p: o.r.pad }); });
 }
 function doelBlok(start, kop, tussen) {                                                                    // onderweg: alleen de volgende stap
   GG ??= B.maakGebieden(S.net); const c = gebCtx(), G = GG[S.doel], r = B.reis(S.net, [start], G, c); if (!r || r.min <= B.WEEG.hier) { S.doel = null; return ''; }
-  const o = { ...B.beoordeel(S.net, G, S.now.min + r.min, c, S.focus), r, zonT: B.zonTot(S.net, G, S.now.min + r.min, c), dan: B.omslag(S.net, G, S.now.min + r.min, c) }, st = C.steps(S.net, r.pad), k = st.findIndex(s => s.t === 'l'), nu = k < 0 ? st : st.slice(0, k + 1); advies = [o]; weg = r.pad;
+  const o = { ...B.beoordeel(S.net, G, S.now.min + r.min, c, S.focus), r, zonT: B.zonTot(S.net, G, S.now.min + r.min, c), dan: B.omslag(S.net, G, S.now.min + r.min, c) }, st = C.steps(S.net, r.pad), k = st.findIndex(s => s.t === 'l'), nu = k < 0 ? st : st.slice(0, k + 1); advies = [o]; weg = { kop: 'Naar ' + KANT(G.g), min: r.min, p: r.pad };
   return `${held(hemel(o), `${kop}<div class="doel"><p class="kicker">Op weg naar ${KANT(G.g)}, nog ${Math.round(r.min)} min</p><h2>Eerst dit</h2>${stepList(nu)}<div class="rij vast"><button data-gebied="0">Hele route</button><button data-wegkaart>${ic('kaart')}Kaart</button></div></div>`)}${tussen}
     <h2 class="kopje">Als je er bent</h2><ul class="f nu">${redenen(o)}</ul>
     <div class="lijst">${k < 0 ? '' : `<button data-lift="${st[k].i}">${ic('lift')}Ik zit in ${esc(st[k].nm)}${ic('verder')}</button>`}<button data-geendoel>${ic('sluit')}Toch ergens anders heen${ic('verder')}</button></div>`;
@@ -475,7 +475,7 @@ function standLine() {
   const lucht = weather(1350, S.now.min);
   return `<div class="stand"><p>${a ? `Liftstand van ${a}${S.err.status && S.files[0] !== S.of ? ', vernieuwen lukte niet' : ''}.` : S.err.status ? 'Liftstand niet geladen: ik weet niet wat open is.' : 'Liftstand laden…'} ${lucht?.T != null ? `Weer van ${w}: ${Math.round(lucht.cloud * 100)}% bewolkt.` : S.wx || S.err.weer ? camera() ? 'Geen weerbericht, wel de webcam.' : 'Geen weerbericht, dus de zon is zonder wolken gerekend.' : ''}</p><p id="laad">${S.load || (S.err.zon ? 'Zonkaart niet geladen, probeer het met wifi.' : '')}</p></div>`;
 }
-function pickLift(i, back) { gpsUit(); if (S.gps !== 'aan') S.gps = 'uit'; S.loc = { kind: 'lift', i, manual: Date.now(), sure: true, back }; S.run = null; S.more = false; closeSheet(); show('nu'); window.scrollTo(0, 0); }
+function pickLift(i, back) { gpsUit(); if (S.gps !== 'aan') S.gps = 'uit'; S.loc = { kind: 'lift', i, manual: Date.now(), sure: true, back }; S.run = null; S.more = false; if (verder()) return render(); closeSheet(); show('nu'); window.scrollTo(0, 0); }
 const STAP = ['Tik in Safari op Deel, het vierkant met de pijl omhoog. Zie je dat niet? Tik dan eerst op de drie puntjes.', 'Kies <b>Zet op beginscherm</b>.', 'Open Pistewijs één keer vanaf je beginscherm terwijl je internet hebt. Daarna werkt hij ook zonder bereik.'];
 const stappen = () => `<ol class="stap">${STAP.map(x => `<li><span>${x}</span></li>`).join('')}</ol>`;
 function chooser() {
@@ -496,7 +496,7 @@ function routeHome() {
   const start = S.loc ? C.startOf(S.net, S.loc) : null; if (start == null) return;
   const r = homePath(start); if (!r) return sheet(`Terug naar ${esc(S.base)}`, `<div class="blok"><p>${noWay(start).join('</p><p>')}</p></div>`);
   const p = r.p, st = C.steps(S.net, p), n = st.filter(s => s.t === 'l').length, dicht = oftenShut(p, 3);
-  sheet(`Terug naar ${esc(S.base)}`, `<div class="blok"><p>Ongeveer ${Math.round(r.min)} min, ${n} ${n === 1 ? 'lift' : 'liften'}. Wachtrijen komen daar nog bij.</p>${p.some(e => e.af) ? "<p>Op ski's kun je er nu niet komen, daarom ga je een stuk met de lift omlaag.</p>" : ''}${n ? `<p>${S.now.min <= r.late ? `Uiterlijk om ${hm(r.late)} weg, gerekend` : `Je had om ${hm(r.late)} weg gemoeten, gerekend`} met rustig skiën en ${C.RULES.waitSafe} min per lift.</p>` : ''}${dicht ? `<p>${dicht}</p>` : ''}${p.some(e => e.t === 'p' && S.st.trail[e.i] === 'unknown') ? '<p>Van een stuk op deze route weet ik niet of het open is. Let op de borden.</p>' : ''}</div><div class="blok">${stepList(st)}<div class="rij vast"><button data-toon>${ic('kaart')}Op de kaart</button></div></div>`, b => b.querySelector('[data-toon]').onclick = () => { kijk = null; S.hl = p; closeSheet(); show('kaart'); });
+  sheet(`Terug naar ${esc(S.base)}`, `<div class="blok"><p>Ongeveer ${Math.round(r.min)} min, ${n} ${n === 1 ? 'lift' : 'liften'}. Wachtrijen komen daar nog bij.</p>${p.some(e => e.af) ? "<p>Op ski's kun je er nu niet komen, daarom ga je een stuk met de lift omlaag.</p>" : ''}${n ? `<p>${S.now.min <= r.late ? `Uiterlijk om ${hm(r.late)} weg, gerekend` : `Je had om ${hm(r.late)} weg gemoeten, gerekend`} met rustig skiën en ${C.RULES.waitSafe} min per lift.</p>` : ''}${dicht ? `<p>${dicht}</p>` : ''}${p.some(e => e.t === 'p' && S.st.trail[e.i] === 'unknown') ? '<p>Van een stuk op deze route weet ik niet of het open is. Let op de borden.</p>' : ''}</div><div class="blok">${stepList(st)}<div class="rij vast"><button data-toon>${ic('kaart')}Op de kaart</button></div></div>`, b => b.querySelector('[data-toon]').onclick = () => opKaart({ kop: `Terug naar ${S.base}`, thuis: true }));
 }
 
 // ---------- tab Weer: per gebied en per uur ----------
@@ -535,18 +535,77 @@ function hutZon(h, i, min) {                                                    
   const tab = sunTable(S.now.day), w = weather(h.m, min, S.now.day, [h.lat, h.lon]); if (w?.cloud > .8) return 'Bewolkt'; if (!tab) return ''; const v = k => tab.huts[i * N + k], f = Math.round(frameAt(min)); let e = f;
   if (v(f)) { while (e + 1 < N && v(e + 1)) e++; return e >= N - 2 ? 'Tot het eind van de middag' : 'Tot ongeveer ' + hm(480 + (e + 1) * 30); } while (e < N && !v(e)) e++; return e < N ? 'Nu schaduw, zon vanaf ' + hm(480 + e * 30) : 'Schaduw';
 }
+const etenVan = h => [h.eten, h.ff && `${h.ff} van 100 punten in de Falstaff Hüttenguide 2025`, h.partner && 'Genusspartner van Ski amadé'];
+const VANAF = () => { const L = S.loc, t = L.kind === 'piste' && S.net.trails[L.i]; return t ? `het eind van ${t.no ? `piste ${t.no}` : 'je piste'}` : L.kind === 'lift' ? `${S.net.lifts[L.i].nm} ${L.back ? 'beneden' : 'boven'}` : 'je plek'; };
+const reisduur = m => `ongeveer ${Math.max(1, Math.round(m))} min`;
+const letOp = p => [S.now.live && vers() ? '' : toen() ? `Volgens de liftstand van ${toen()}.` : 'Ik heb nog geen liftstand.', p.some(e => S.st[e.t === 'p' ? 'trail' : 'lift'][e.i] === 'unknown' && e.t !== 'w') ? 'Van een stuk weet ik niet of het open is. Let op de borden.' : ''].filter(Boolean).join(' ');
+let naPlek = null;                                                                           // wat er opengaat zodra de app weet waar je bent
+const plekKnoppen = () => `${gpsNote()}<div class="rij vast"><button data-gps>${ic('plek')}Gebruik mijn locatie</button><button data-kies>${ic('lift')}Kies je lift</button></div>`;
+const verder = () => { const f = naPlek; naPlek = null; if (f && $('blad').open) f(); return !!f; };
 function hutSheet(i) {                                                                      // alleen wat bekend is, zonder oordeel van de app
-  const h = S.net.huts[i], x = S.loc && C.lunch(S.net, C.startOf(S.net, S.loc), ctx(), { max: 600 }).find(r => r.i === i), pad = x ? x.last != null && !x.path.some(e => e.t === 'p' && e.i === x.last) ? [...x.path, { t: 'p', i: x.last }] : x.path : [], st = C.steps(S.net, pad), oh = h.oh?.replace(/Mo|Tu|We|Th|Fr|Sa|Su|PH/g, d => NLD[d]);
+  const h = S.net.huts[i], x = S.loc && C.naarHut(S.net, C.startOf(S.net, S.loc), ctx(), i), oh = h.oh?.replace(/Mo|Tu|We|Th|Fr|Sa|Su|PH/g, d => NLD[d]);
   const rows = Object.entries({
-    Open: [DICHT[C.hutClosed(h, S.now.day)], h.open || oh && oh + ' volgens OpenStreetMap'], Bediening: [SV[h.svc], h.svc && h.hoe], Eten: [h.eten, h.ff && `${h.ff} van 100 punten in de Falstaff Hüttenguide 2025`, h.partner && 'Genusspartner van Ski amadé'],
+    Open: [DICHT[C.hutClosed(h, S.now.day)], h.open || oh && oh + ' volgens OpenStreetMap'], Bediening: [SV[h.svc], h.svc && h.hoe], Eten: etenVan(h),
     Prijs: [h.prijs && `Wiener schnitzel ${euro(h.prijs)} op de menukaart van ${datum(h.kaart)}`], Muziek: [h.muz], Terras: [hutZon(h, i, S.now.min + (x?.min ?? 0))],
   }).map(([k, v]) => [k, v.filter(Boolean)]).filter(r => r[1].length);
-  sheet(esc(h.nm), `<div class="blok"><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v.map(t => esc(up(t)) + '.').join(' ')}</dd>`).join('')}<dt>Hoogte</dt><dd>Ongeveer ${h.m} m${h.about ? ', plek bij benadering' : ''}.</dd></dl>${h.src ? `<p class="mut" style="margin-top:12px">Bron: ${esc(h.src.join(', '))}, bekeken op ${datum(S.net.gezien)}.</p>` : ''}${/^https?:/.test(h.web || '') ? `<div class="rij vast"><a class="knop" href="${esc(h.web)}" target="_blank" rel="noopener">Website van de hut</a></div>` : ''}</div>
-    ${!S.loc ? '' : `<h2 class="kopje">Hoe kom je er?</h2><div class="blok">${!x ? "<p>Vanaf hier vind ik geen open route op ski's.</p>" : `<p>Ongeveer ${Math.max(1, Math.round(x.min))} min, zonder wachtrijen.</p>${st.length ? stepList(st) : '<p>Hij ligt vlak bij het bergstation.</p>'}<div class="rij vast"><button data-toon>${ic('kaart')}Toon de route</button></div>`}</div>`}`, b => { const k = b.querySelector('[data-toon]'); if (k) k.onclick = () => { S.hl = pad; closeSheet(); kijk = [h.lat, h.lon]; show('kaart'); opnieuw(); }; });
+  const laat = x && S.now.live && S.any[x.eind], terug = !x || !S.now.live ? '' : laat < 0 ? `Van daar kom je op ski's niet terug in ${S.base}.` : laat < S.now.min + x.min + 60 ? `Ga er uiterlijk om ${hm(laat)} weg voor de terugweg naar ${S.base}.` : '';      // een uur: gekozen
+  const toe = DICHT[C.hutClosed(h, S.now.day)]; sheet(esc(h.nm), `<div class="blok">${toe ? `<p class="let">${toe}.</p>` : ''}${!S.loc ? '<p>Als ik weet waar je bent, zoek ik de route.</p>' + plekKnoppen() : !x ? `<p>Vanaf ${esc(VANAF())} vind ik geen open route op ski's.</p>` : `<p>${up(reisduur(x.min))} vanaf ${esc(VANAF())}, zonder wachtrijen.${x.st.length ? '' : ' Hij ligt vlak bij de lift.'}</p>`}${terug ? `<p class="let">${esc(terug)}</p>` : ''}${S.loc && x && letOp(x.p) ? `<p class="mut">${letOp(x.p)}</p>` : ''}
+    <div class="rij vast"><button data-toon${x ? ' class="hoofd"' : ''}>${ic('kaart')}${x ? 'Toon de route' : 'Op de kaart'}</button><button data-eten>${ic('lunch')}Andere hut</button></div></div>
+    ${x?.st.length ? `<h2 class="kopje">Hoe kom je er?</h2><div class="blok">${stepList(x.st)}</div>` : ''}
+    <h2 class="kopje">Wat ik weet van de hut</h2><div class="blok"><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v.map(t => esc(up(t)) + '.').join(' ')}</dd>`).join('')}<dt>Hoogte</dt><dd>Ongeveer ${h.m} m${h.about ? ', plek bij benadering' : ''}.</dd></dl>${h.src ? `<p class="mut" style="margin-top:12px">Bron: ${esc(h.src.join(', '))}, bekeken op ${datum(S.net.gezien)}.</p>` : ''}${/^https?:/.test(h.web || '') ? `<div class="rij vast"><a class="knop" href="${esc(h.web)}" target="_blank" rel="noopener">Website van de hut</a></div>` : ''}</div>`,
+    b => { naPlek = () => hutSheet(i); b.querySelector('[data-toon]').onclick = () => opKaart({ hut: i }); });
+}
+// ---- een restaurant zoeken: op naam, plaats of wat er te eten is. Op volgorde van reistijd, nooit op hoe goed het zou zijn
+let vraagHut = '', alleHutten = false;
+const kantVan = h => up(B.GEBIED[B.gebiedVan(S.net, S.net.trails[h.t[0]])].replace('Kant van ', ''));
+const overHut = h => [kantVan(h), SV[h.svc], h.hoe, ...etenVan(h), h.muz && 'muziek ' + h.muz];
+function hutLijst() {                                                                         // [nummer, route of null, vandaag dicht]
+  const c = ctx(), van = S.loc && C.startOf(S.net, S.loc), R = van != null && new Map(C.lunch(S.net, van, c, { max: 600 }).map(r => [r.i, r.min]));
+  return C.zoekHutten(S.net, vraagHut, overHut).map(i => ({ i, h: S.net.huts[i], min: R ? R.get(i) ?? null : null, dicht: !!C.hutClosed(S.net.huts[i], S.now.day) })).sort((a, b) => a.dicht - b.dicht || (a.min ?? 1e9) - (b.min ?? 1e9) || a.h.nm.localeCompare(b.h.nm));
+}
+function etenSheet() {
+  const lijst = () => {
+    const A = hutLijst(), T = vraagHut || alleHutten ? A : A.slice(0, 8), rij = ({ i, h, min, dicht }) => `<button data-hut="${i}"><span class="wat"><b>${esc(h.nm)}</b><span>${esc([kantVan(h), SV[h.svc]].filter(Boolean).join(', '))}${vraagHut && h.eten ? `<br>${esc(up(h.eten))}` : ''}</span></span>${dicht ? '<span class="dicht">Vandaag dicht</span>' : S.loc ? `<span>${min == null ? 'geen open route' : `${Math.max(1, Math.round(min))} min`}</span>` : ic('verder')}</button>`;
+    return A.length ? `${T.map(rij).join('')}${T.length < A.length ? `<button data-alle>${ic('meer')}Alle ${A.length} hutten</button>` : ''}` : `<p>Niets gevonden. Ik zoek op naam, plaats en wat ik van het eten weet. Dat laatste weet ik van ${S.net.huts.filter(h => !h.bar && h.eten).length} van de ${S.net.huts.filter(h => !h.bar).length} hutten.</p>`;
+  };
+  sheet('Waar wil je eten?', `<input id="zoek" type="search" value="${esc(vraagHut)}" placeholder="Naam, plaats of gerecht" aria-label="Zoek een hut" autocomplete="off" autocorrect="off" enterkeyhint="search">
+    ${S.loc ? `<div class="van"><p class="mut">Dichtbij eerst, vanaf ${esc(VANAF())}, zonder wachtrijen.</p><button data-kies>Wijzig</button></div>` : `<p class="mut">Als ik weet waar je bent, zie je hoe ver het is en hoe je er komt.</p>${plekKnoppen()}`}
+    <div class="lijst" id="hutten">${lijst()}</div><div class="rij vast plak"><button data-hutkaart class="hoofd">${ic('kaart')}Toon op de kaart</button></div>`, b => {
+    const z = b.querySelector('#zoek'), L = b.querySelector('#hutten'), k = b.querySelector('[data-hutkaart]'); naPlek = etenSheet;
+    z.oninput = () => { vraagHut = z.value.trim(); L.innerHTML = lijst(); k.hidden = !hutLijst().length; }; z.onkeydown = e => { if (e.key === 'Enter') z.blur(); };
+    L.onclick = e => { const q = e.target.closest('button'); if (q && 'alle' in q.dataset) { alleHutten = true; L.innerHTML = lijst(); } };
+    k.onclick = () => { tocht = null; gezocht = new Set(hutLijst().map(x => x.i)); nieuwBeeld = true; closeSheet(); show('kaart'); };
+  });
 }
 
 // ---------- tab Kaart ----------
-let map = null, ren = null, relief = null, lines = [], liftL = [], hutL = [], rand = null, hlL = null, me = null, frame = 4, follow = true, pano = null, vorm = '', platen = [], route = null, kijk = null; const pics = {};
+let map = null, ren = null, relief = null, lines = [], liftL = [], hutL = [], rand = null, hlL = null, stapL = [], me = null, frame = 4, follow = true, pano = null, vorm = '', platen = []; const pics = {};
+// Wat er op de kaart uitgelicht is. tocht: { p: het pad, kop, min, hut, st: de stappen, tot: waar de laatste piste ophoudt }. gezocht: de hutten die je zocht. Van het een of het ander, nooit allebei.
+let tocht = null, gezocht = null, nieuwBeeld = false;
+function opKaart(t) { tocht = t; gezocht = null; nieuwBeeld = true; closeSheet(); show('kaart'); }
+function herzie() {                                                                           // een route naar een hut of naar huis rekent mee: andere plek of andere liftstand, dan een andere route
+  if (!tocht) return; const t = tocht, van = S.loc ? C.startOf(S.net, S.loc) : null, k = [van, S.st.lift, S.st.trail, S.now.day].join('|'); if (t.k === k) return; t.k = k;
+  if (t.hut != null) { const h = S.net.huts[t.hut], x = van == null ? null : C.naarHut(S.net, van, ctx(), t.hut); Object.assign(t, { kop: h.nm, p: x?.p ?? [], st: x?.st ?? [], tot: x?.tot ?? null, min: x?.min ?? null, geen: van != null && !x }); }
+  else if (t.thuis && van != null) { const x = homePath(van); Object.assign(t, { p: x?.p ?? [], min: x?.min ?? null, geen: !x }); }
+  t.st = t.hut != null ? t.st : C.steps(S.net, t.p);
+}
+// De lijnen van een pad, in de richting waarin je gaat. k: 'k2' voor de kaart, 'g' voor 3D
+const lijnVan = (e, k) => { const { trails, lifts, walks, nodes } = S.net, v = p => k === 'g' ? p : plek(p); if (e.t === 'p') { const g = trails[e.i][k]; return tocht.tot?.i === e.i && tocht.p.at(-1) === e ? g.slice(0, tocht.tot.j + 1) : g; } if (e.t === 'l') return e.back ? [...lifts[e.i][k]].reverse() : lifts[e.i][k]; const w = walks[e.i]; return [v(nodes[e.a ?? w.a].slice(0, 2)), v(nodes[e.b ?? w.b].slice(0, 2))]; };
+const stapLijn = (s, k) => s.t === 'l' ? lijnVan({ t: 'l', i: s.i, back: s.back }, k) : s.t === 'p' ? s.ids.flatMap(i => lijnVan(tocht.p.find(e => e.t === 'p' && e.i === i), k)) : null;
+const bijHut = k => { const h = S.net.huts[tocht?.hut]; return h ? k === 'g' ? [h.lat, h.lon] : plek([h.lat, h.lon]) : null; };
+const stapNaam = (s, n) => `<b>${n + 1}</b>${s.t === 'p' ? esc(s.no || naam(s)) : s.t === 'l' ? ic('lift') + esc(s.nm) : 'lopen'}`;
+// Onder de kaart: waar ga je heen, en welke liften en pistes neem je, op volgorde. In plaats van de tijdschuif, die komt terug als je hem sluit
+function balk() {
+  const e = $('balk'), t = tocht, k = $('kaart').classList; k.toggle('zonderklok', !!(t || gezocht)); k.toggle('tocht', !!t); e.hidden = !t && !gezocht; if (e.hidden) { e.dataset.k = ''; return; } stil(); let kop, zin, rij;
+  if (t) {
+    const h = S.net.huts[t.hut]; kop = `${h ? ic('lunch') : ''}${esc(t.kop)}`; zin = t.min != null ? `${up(reisduur(t.min))}${S.loc && (h || t.thuis) ? ` vanaf ${esc(VANAF())}` : ''}, zonder rijen. ${letOp(t.p)}` : t.geen ? `Vanaf ${esc(VANAF())} vind ik geen open route op ski's.` : `${kantVan(h)}, ongeveer ${h.m} m. Voor de route moet ik weten waar je bent.`; const toe = h && DICHT[C.hutClosed(h, S.now.day)]; if (toe) zin = `<b class="let">${toe}.</b> ${zin}`;
+    rij = t.st.map((s, n) => `<button data-stap="${n}"><b>${n + 1}</b>${s.t === 'p' ? `${s.no ? badge(s) : esc(up(naam(s)))}<span>${km(s.len)}</span>` : s.t === 'l' ? `${ic('lift')}${esc(s.nm)}${s.af ? ' omlaag' : ''}` : `${ic('loop')}${s.len} m lopen`}</button>`).join('') + (h ? `<button data-hut="${t.hut}">${t.min == null && !t.geen ? 'Zoek de route' : 'Over de hut'}</button>` : '');
+  } else {
+    const A = hutLijst().filter(x => gezocht.has(x.i)); kop = `${ic('lunch')}${A.length} ${A.length === 1 ? 'hut' : 'hutten'}${vraagHut ? ` bij “${esc(vraagHut)}”` : ''}`; zin = `${S.loc ? 'Dichtbij eerst. ' : ''}Tik op een hut voor de route. Van dichtbij zie je alle namen.`;
+    rij = A.map(({ i, h, min }) => `<button data-hut="${i}">${esc(h.nm)}${min != null ? `<span>${Math.max(1, Math.round(min))} min</span>` : ''}</button>`).join('');
+  }
+  const html = `<small>© OpenStreetMap, ESA.</small><div class="bk"><div><h2>${kop}</h2><p>${zin}</p></div><button data-sluitweg aria-label="Sluiten">${ic('sluit')}</button></div>${rij ? `<div class="stappen">${rij}</div>` : ''}`; if (e.dataset.k !== html) { e.dataset.k = html; e.innerHTML = html; }
+}
 // Twee lagen: 'voor' is de getekende pistekaart (pano.js), 'boven' de zonkaart recht van boven. Tot de tekening klaar is zie je de kaart van boven.
 const plek = p => vorm === 'voor' ? pano.plek(p) : p;
 function vormen() {
@@ -557,7 +616,7 @@ function vormen() {
   if (relief) relief.remove(), relief = null; platen.forEach(x => x.remove()); platen = v === 'voor' ? [pano.beeld, pano.zon].map(c => L.svgOverlay(c, pano.bounds)) : []; [...platen].reverse().forEach(x => x.addTo(map).bringToBack());
   map.setMaxBounds(v === 'voor' ? L.latLngBounds(pano.bounds) : L.latLngBounds(BOUNDS).pad(.15)); $('map').classList.toggle('voor', v === 'voor'); thuis(); return true;
 }
-const opnieuw = () => { if (S.laag === 'drie') return drie && kijk3(); if (route) lijn(!kijk); if (kijk) map.setView(plek(kijk), 14, { animate: false }); };             // na het wisselen van kaart weer naar je route of hut
+const opnieuw = () => { if (S.laag === 'drie') return drie && kijk3(); lijn(true); };             // na het wisselen van kaart weer naar je route of hutten
 function thuis() { if (!S.loc) return naarG(null, false); const n = S.net.nodes[C.startOf(S.net, S.loc)]; map.setView(plek([n[0], n[1]]), 14, { animate: false }); }       // weet de app niet waar je bent, dan zie je het hele gebied
 // ---- met één tik naar een ander gebied, op elke laag. In 3D van ver staan de gebieden al op de kaart
 function naarG(G, animate = !matchMedia('(prefers-reduced-motion:reduce)').matches) {
@@ -575,18 +634,22 @@ $('ga').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const g = b.dataset.ga === 'heel' ? null : +b.dataset.ga;
   if (S.laag !== 'drie') naarG(GG.find(G => G.g === g)); else if (drie) g == null ? drie.vlieg(drie.alles()) : drie.naarKant(g);
 });
+function naarStap(n) {                                                                         // tik op een stap: dat stuk van dichtbij
+  const s = tocht?.st[n], g = s && stapLijn(s, S.laag === 'drie' ? 'g' : 'k2'); if (!g) return;
+  if (S.laag === 'drie') drie?.naarRoute([g]); else { const o = { paddingTopLeft: [40, 92], paddingBottomRight: [70, 40], maxZoom: 15.5 }; matchMedia('(prefers-reduced-motion:reduce)').matches ? map.fitBounds(L.latLngBounds(g), { ...o, animate: false }) : map.flyToBounds(L.latLngBounds(g), { ...o, duration: .8 }); }
+}
 let dorpL = [], weerL = [];
 const COL = { b: '#1c66c9', r: '#d3122a', z: '#111' }, GRIJS = '#4a5663';                  // dicht is grijs, ook bij liften: rood is een piste
 const tip = () => { store.set('tik', 1); $('tip').hidden = true; };                          // wie één keer iets aantikte, weet het
 function initMap() {
   map = L.map('map', { zoomControl: false, attributionControl: false, preferCanvas: true, minZoom: 11, maxZoom: 17, zoomSnap: 0 }); thuis(); L.control.zoom({ position: 'bottomright', zoomInTitle: 'Dichterbij', zoomOutTitle: 'Verder weg' }).addTo(map);
-  const z = () => { const k = map.getZoom(), c = $('map').classList; dikte(k); c.toggle('z13', k >= 13); c.toggle('z14', k >= 14); c.toggle('z15', k >= 15); }; map.on('zoomend', () => { z(); ruim(); }); map.on('moveend', gaBij);
+  const z = () => { const k = map.getZoom(), c = $('map').classList; dikte(k); c.toggle('z13', k >= 13); c.toggle('z14', k >= 14); c.toggle('z15', k >= 15); }; map.on('zoomend', () => { z(); pijlen(); ruim(); }); map.on('moveend', () => { gaBij(); if (tocht) ruim(); });
   ren = L.canvas({ tolerance: 12 }); const best = {};                                    // alles op één tekenlaag: een tweede laag erbovenop vangt alle tikken af
   rand = L.polyline([], { renderer: ren, interactive: false, color: '#fff', opacity: .9 }).addTo(map);      // witte rand om de pistes, zodat ze loskomen van het bos
   S.net.trails.forEach((t, i) => { lines[i] = L.polyline(t.g, { renderer: ren, color: COL[t.d], weight: 4 }).on('click', () => { tip(); pisteSheet(i); }).addTo(map); const k = t.no + t.d; if (t.no && (!best[k] || best[k].len < t.len)) best[k] = t; });
   S.net.lifts.forEach((l, i) => { liftL[i] = L.polyline(l.g, { renderer: ren, weight: 3 }).on('click', () => { tip(); liftSheet(i); }).addTo(map); });
   for (const t of Object.values(best)) t.lab = L.marker(t.g[t.g.length >> 1], { interactive: false, icon: L.divIcon({ className: 'lab p', html: `<span style="background:${COL[t.d]};--k:${COL[t.d]}">${esc(t.no)}</span>` }) }).addTo(map);
-  S.net.huts.forEach((h, i) => { if (!h.bar) hutL.push([L.circleMarker([h.lat, h.lon], { renderer: ren, radius: 10, color: '#111', weight: 1.5, fillColor: '#fff', fillOpacity: 1 }).on('click', () => { tip(); hutSheet(i); }).addTo(map), h, L.marker([h.lat, h.lon], { interactive: false, zIndexOffset: -500, icon: L.divIcon({ className: 'hutje', html: ic('lunch') }) }).addTo(map), { lab: L.marker([h.lat, h.lon], { interactive: false, icon: L.divIcon({ className: 'lab hutnaam', html: `<span>${esc(h.nm)}</span>` }) }).addTo(map) }]); });
+  S.net.huts.forEach((h, i) => { if (!h.bar) hutL.push([L.circleMarker([h.lat, h.lon], { renderer: ren, radius: 10, color: '#111', weight: 1.5, fillColor: '#fff', fillOpacity: 1 }).on('click', () => { tip(); hutSheet(i); }).addTo(map), h, L.marker([h.lat, h.lon], { interactive: false, zIndexOffset: -500, icon: L.divIcon({ className: 'hutje', html: ic('lunch') }) }).addTo(map), { lab: L.marker([h.lat, h.lon], { interactive: false, icon: L.divIcon({ className: 'lab hutnaam', html: `<span>${esc(h.nm)}</span>` }) }).addTo(map) }, i]); });
   dorpL = Object.entries(S.net.base).map(([nm, a]) => { const p = [0, 1].map(k => a.reduce((s, n) => s + S.net.nodes[n][k], 0) / a.length); return [L.marker(p, { interactive: false, icon: L.divIcon({ className: 'lab dorp', html: `<span>${esc(nm)}</span>` }) }).addTo(map), p]; });
   weerL = (GG ??= B.maakGebieden(S.net)).map(G => [L.marker(G.plek, { interactive: false, icon: L.divIcon({ className: 'lab lucht', html: '<span hidden></span>' }) }).addTo(map), G.plek]);
   S.net.lifts.forEach((l, i) => { const a = l.g[0], b = l.g.at(-1); l.lab = L.marker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], { interactive: false, icon: L.divIcon({ className: 'lab lift', html: `<span>${esc(l.nm)}</span>` }) }).addTo(map); }); z();
@@ -594,17 +657,16 @@ function initMap() {
 // Namen mogen niet over elkaar heen vallen: schuif ze langs hun lijn, en past het nergens, verberg ze dan. Volgorde: jouw lift, de andere liften, de nummers. Wat open is, gaat voor.
 function ruim() {
   const k = map.getZoom(), H = [], bij = n => map.latLngToContainerPoint(n.p), punt = ({ x, y }) => ({ x, y });
-  const eerst = ([, h]) => kijk?.[0] === h.lat && kijk[1] === h.lon;
-  for (const [m, , t, n] of [...hutL].sort((a, b) => eerst(b) - eerst(a))) {                    // staan hutten op elkaar, dan één teken: de hut waar je naar kijkt, anders de eerste. Vanaf zoom 16 zie je ze los
-    n.vrij = k >= 14 && !H.some(q => bij(q).distanceTo(bij(n)) < 19); if (n.vrij) H.push(n); if (!n.vrij) m.remove(); else if (!map.hasLayer(m)) m.addTo(map);
+  for (const [m, , t, n, i] of hutL) {                                                      // staan hutten op elkaar, dan één teken. Vanaf zoom 16 zie je ze los. Bij een route staat alleen je eigen hut er
+    n.vrij = !tocht && (gezocht ? gezocht.has(i) : k >= 14) && !H.some(q => bij(q).distanceTo(bij(n)) < 19); if (n.vrij) H.push(n); if (!n.vrij) m.remove(); else if (!map.hasLayer(m)) m.addTo(map);
     for (const e of [t.getElement(), n.lab.getElement()?.firstChild]) if (e) e.style.visibility = n.vrij ? '' : 'hidden';
   }
-  const vol = H.map(n => ({ ...punt(bij(n)), w: 10, h: 9, n })), op = (x, f) => x.p ? x.p : x.s ? [0, 1].map(k => x.k2[0][k] + (x.k2.at(-1)[k] - x.k2[0][k]) * f) : x.k2[Math.round((x.k2.length - 1) * f)];
+  const vol = H.map(n => ({ ...punt(bij(n)), w: 10, h: 9, n })), eerst = gezocht ? H : [], op = (x, f) => x.p ? x.p : x.s ? [0, 1].map(k => x.k2[0][k] + (x.k2.at(-1)[k] - x.k2[0][k]) * f) : x.k2[Math.round((x.k2.length - 1) * f)];
   const { lifts, trails } = S.net, hier = S.loc?.kind === 'lift' ? lifts[S.loc.i] : null, na = (a, st) => { const d = new Map(a.map((x, i) => [x, +(st[i] === 'closed')])); return (p, q) => d.get(p) - d.get(q); }, nL = na(lifts, S.st.lift);      // wat dicht is, komt na wat open is
-  for (const x of [...hier ? [hier] : [], ...[...weerL, ...dorpL].map(([lab, p]) => ({ lab, p: plek(p) })), ...lifts.filter(l => l !== hier).sort((a, b) => nL(a, b) || b.min - a.min), ...[...trails].sort(na(trails, S.st.trail)), ...H]) {
+  stapNamen(vol); for (const x of [...eerst, ...hier ? [hier] : [], ...[...weerL, ...dorpL].map(([lab, p]) => ({ lab, p: plek(p) })), ...lifts.filter(l => l !== hier).sort((a, b) => nL(a, b) || b.min - a.min), ...[...trails].sort(na(trails, S.st.trail)), ...gezocht ? [] : H]) {
     const e = x.lab?.getElement()?.firstChild; if (!e?.offsetWidth) continue;
     const w = e.offsetWidth / 2 + 2, h = e.offsetHeight / 2 + 2, dy = x.vrij ? 21 : 0, p = f => map.latLngToContainerPoint(op(x, f)).add([0, dy]);
-    const zoek = hut => [.5, .35, .65, .2, .8, .42, .58, .28, .72].find(f => { const { x: a, y: b } = p(f); return !vol.some(q => (hut || !q.n) && q.n !== x && Math.abs(a - q.x) < w + q.w && Math.abs(b - q.y) < h + q.h); }), f = zoek(true) ?? (x.vrij ? undefined : zoek(false));      // een lift of nummer schuift voor een hut opzij als dat kan. Een hutnaam valt nooit over een andere hut
+    const zoek = hut => [.5, .35, .65, .2, .8, .42, .58, .28, .72].find(f => { const { x: a, y: b } = p(f); return !vol.some(q => (hut || !q.n) && q.n !== x && Math.abs(a - q.x) < w + q.w && Math.abs(b - q.y) < h + q.h); }), f = zoek(true) ?? (x.vrij || gezocht ? undefined : zoek(false));      // een lift of nummer schuift voor een hut opzij als dat kan. Een hutnaam valt nooit over een andere hut
     e.style.visibility = f ? '' : 'hidden'; if (f) { x.lab.setLatLng(op(x, f)); vol.push({ ...punt(p(f)), w, h }); }
   }
 }
@@ -614,19 +676,49 @@ function dikte(k) {                                                             
 function renderMap() {
   if (S.laag === 'drie' && !kan3d()) S.laag = 'voor'; const in3d = S.laag === 'drie'; for (const b of document.querySelectorAll('[data-laag]')) { b.setAttribute('aria-pressed', b.dataset.laag === S.laag); if (b.dataset.laag === 'drie') b.hidden = !kan3d(); }
   $('map').hidden = in3d; $('map3d').hidden = !in3d; $('kaart').classList.toggle('drie', in3d); $('uur').step = in3d ? 'any' : 1; if (!in3d) { drie?.uit(); if (morgen3) { morgen3 = false; follow = true; } frame = Math.round(frame); $('uur').value = frame; } $('tip').textContent = in3d ? 'Schuif met één vinger, zoom en draai met twee' : 'Tik op een piste, lift of hut'; $('tip').hidden = !!store.get(in3d ? 'tik3' : 'tik', 0);
-  gaBij(); if (in3d) return render3();
-  if (!map) initMap(); map.invalidateSize(); vormen();
-  const toe = i => S.st.trail[i] === 'closed'; dikte(map.getZoom()); rand.setLatLngs(S.net.trails.filter((t, i) => !toe(i)).map(t => t.k2));      // wat dicht is, staat er dun en grijs bij: open pistes springen eruit
-  S.net.trails.forEach((t, i) => { const x = toe(i); lines[i].setStyle({ color: x ? GRIJS : COL[t.d], dashArray: x ? '4 7' : null }); t.lab?.getElement()?.classList.toggle('dicht', x); });
-  S.net.lifts.forEach((l, i) => { const s = S.st.lift[i]; liftL[i].setStyle({ color: s === 'closed' ? GRIJS : s === 'open' ? '#111' : '#69707a', dashArray: s === 'open' ? null : s === 'closed' ? '4 7' : '6 7' }); const c = l.lab.getElement()?.classList; c?.toggle('dicht', s === 'closed'); c?.toggle('hier', S.loc?.kind === 'lift' && S.loc.i === i); }); ruim();
-  if (hlL) hlL.remove(), hlL = null;
-  const nieuw = !!S.hl; if (nieuw) route = S.hl, S.hl = null; if (route) lijn(nieuw);
+  herzie(); balk(); gaBij(); if (in3d) return render3();
+  if (!map) initMap(); map.invalidateSize(); $('map').classList.toggle('tocht', !!tocht); $('map').classList.toggle('gezocht', !!gezocht); vormen();
+  const toe = i => S.st.trail[i] === 'closed', flets = tocht?.p.length ? .3 : 1; dikte(map.getZoom()); rand.setStyle({ opacity: flets * .9 }).setLatLngs(S.net.trails.filter((t, i) => !toe(i)).map(t => t.k2));      // wat dicht is, staat er dun en grijs bij: open pistes springen eruit
+  S.net.trails.forEach((t, i) => { const x = toe(i); lines[i].setStyle({ opacity: flets, color: x ? GRIJS : COL[t.d], dashArray: x ? '4 7' : null }); t.lab?.getElement()?.classList.toggle('dicht', x); });
+  S.net.lifts.forEach((l, i) => { const s = S.st.lift[i]; liftL[i].setStyle({ opacity: flets, color: s === 'closed' ? GRIJS : s === 'open' ? '#111' : '#69707a', dashArray: s === 'open' ? null : s === 'closed' ? '4 7' : '6 7' }); const c = l.lab.getElement()?.classList; c?.toggle('dicht', s === 'closed'); c?.toggle('hier', S.loc?.kind === 'lift' && S.loc.i === i); });
+  lijn(nieuwBeeld); nieuwBeeld = false;
   const p = mijnPlek(); if (!p && me) { me.remove(); me = null; } if (p) { me ??= L.circleMarker([p.lat, p.lon], { renderer: ren, interactive: false, radius: 10, color: '#fff', weight: 3, fillColor: '#0a7d3b', fillOpacity: 1 }).addTo(map); me.setLatLng(plek([p.lat, p.lon])).bringToFront(); }
   return zonOp();
 }
-function lijn(inBeeld) {                                                                      // de gekozen route blijft staan tot je de kaart zelf weer opent
-  hlL?.remove(); hlL = null; const g = route.map(e => e.t === 'p' ? S.net.trails[e.i].k2 : e.t === 'l' ? S.net.lifts[e.i].k2 : null).filter(Boolean); if (!g.length) return;
-  hlL = L.featureGroup([L.polyline(g, { renderer: ren, interactive: false, color: '#111', weight: 13, opacity: .85 }), L.polyline(g, { renderer: ren, interactive: false, color: '#ffc72c', weight: 8 })]).addTo(map); if (inBeeld) map.fitBounds(hlL.getBounds().pad(.15), { maxZoom: 15, animate: false });
+let doelL = null, pijlL = null;
+const dist2 = (q, p) => Math.abs(q.x - p.x) >= q.w || Math.abs(q.y - p.y) >= q.h;              // ligt de naam niet op de hut zelf?
+function stapNamen(vol) {                                                                     // bij elke stap een nummer op de lijn, en het pistenummer of de lift ernaast als dat past zonder de route te bedekken
+  const hut = tocht?.hut != null && map.latLngToContainerPoint(bijHut('k2')); if (hut) vol.push({ ...hut, w: 9, h: 9 }); if (!stapL.length && !hut) return; const vak = $('map').getBoundingClientRect(), baan = [], in_ = (a, W) => W.some(q => Math.abs(a.x - q.x) < a.w + q.w && Math.abs(a.y - q.y) < a.h + q.h), M = map.getSize(), P = p => map.latLngToContainerPoint(p);
+  for (const e of [$('lagen'), $('plek'), $('map').querySelector('.leaflet-bar')]) { const q = e?.getBoundingClientRect(); if (q?.width) vol.push({ x: q.left - vak.left + q.width / 2, y: q.top - vak.top + q.height / 2, w: q.width / 2, h: q.height / 2 }); }
+  for (const { px } of stapL.map(x => (x.px = x.k2.map(P), x))) for (let j = 1; j < px.length; j++) { const a = px[j - 1], b = px[j], n = Math.ceil(a.distanceTo(b) / 9) || 1; for (let i = 0; i <= n; i++) baan.push({ x: a.x + (b.x - a.x) * i / n, y: a.y + (b.y - a.y) * i / n, w: 7, h: 7 }); }
+  for (const x of stapL) {
+    const L = [0]; x.px.forEach((q, j) => { if (j) L.push(L[j - 1] + q.distanceTo(x.px[j - 1])); }); const tot = L.at(-1), op = f => { const d = tot * f, j = Math.max(1, L.findIndex(v => v >= d)), t = (d - L[j - 1]) / (L[j] - L[j - 1] || 1), a = x.px[j - 1], b = x.px[Math.min(j, x.px.length - 1)]; return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, w: 11, h: 11 }; };
+    x.dot = [.5, .4, .6, .3, .7, .2, .8, .1, .9].map(op).find(q => !in_(q, vol)); const e = x.lab.getElement(); if (!e) continue; e.style.visibility = x.dot ? '' : 'hidden'; if (x.dot) { vol.push(x.dot); x.lab.setLatLng(map.containerPointToLatLng([x.dot.x, x.dot.y])); }
+  }
+  const E = hut && doelL?.getElement()?.firstChild; if (E) {                                  // de naam van je hut: naast de route, en in beeld ook als hij aan de rand ligt
+    const w = E.offsetWidth / 2 + 3, h = E.offsetHeight / 2 + 3, erin = hut.x > 0 && hut.x < M.x, K = [0, 12, 24, 38, 54].flatMap(r => [[0, -13 - h - r], [0, 13 + h + r], [12 + w + r, 0], [-12 - w - r, 0]]).map(([dx, dy]) => { const x = erin ? Math.max(w + 4, Math.min(M.x - w - 4, hut.x + dx)) : hut.x + dx; return { x, y: hut.y + dy, w, h }; }), mag = q => dist2(q, hut) && !in_(q, vol), q = K.find(q => mag(q) && !in_(q, baan)) ?? K.find(mag) ?? K[0];
+    E.style.left = q.x - hut.x + 'px'; E.style.top = q.y - hut.y + 'px'; vol.push(q);
+  }
+  for (const x of stapL) {
+    const e = x.lab.getElement()?.lastChild; if (!e) continue; const w = e.offsetWidth / 2 + 1, h = e.offsetHeight / 2 + 1, a = 10 + w, b = 11 + h, q = x.dot && w > 1 && [[a, 0], [-a, 0], [0, -b], [0, b], [a, -h], [-a, -h], [a, h], [-a, h], [a, -b], [-a, -b], [a, b], [-a, b]].map(([dx, dy]) => ({ x: x.dot.x + dx, y: x.dot.y + dy, w, h, dx, dy })).find(q => !in_(q, vol) && !in_(q, baan) && (q.x > w && q.x < M.x - w || x.dot.x < 0 || x.dot.x > M.x));
+    e.style.visibility = q ? '' : 'hidden'; if (q) { e.style.left = q.dx + 'px'; e.style.top = q.dy + 'px'; vol.push(q); }
+  }
+}
+function lijn(inBeeld) {                                                                      // je route: een gele band met in het midden de kleur van de piste, zwart voor een lift. Pijlen wijzen de kant op, nummers de volgorde
+  hlL?.remove(); hlL = doelL = pijlL = null; stapL = []; const vak = b => map.fitBounds(b, { paddingTopLeft: [30, 92], paddingBottomRight: [64, 34], maxZoom: 15.5, animate: false });
+  if (!tocht) { ruim(); if (inBeeld && gezocht?.size) vak(L.latLngBounds([...gezocht].map(i => plek([S.net.huts[i].lat, S.net.huts[i].lon]))).pad(.02)); return; }
+  const vast = { renderer: ren, interactive: false }; let vorig = null; const G = tocht.p.map(e => { const l = lijnVan(e, 'k2'), m = vorig && e.t !== 'w' ? [vorig, ...l] : l; vorig = l.at(-1); return [e, m]; }), g = G.reduce((a, [e, l], j) => { if (e.t === 'w') return a; if (!j || G[j - 1][0].t === 'w') a.push([...l]); else a.at(-1).push(...l); return a; }, []), h = bijHut('k2'), eind = G.at(-1)?.[1].at(-1), los = [...G.filter(([e]) => e.t === 'w').map(x => x[1]), ...h && eind ? [[eind, h]] : []], kleur = f => G.filter(([e]) => f(e)).map(x => x[1]);
+  const pil = (k, html, p, o = {}) => L.marker(p, { interactive: false, ...o, icon: L.divIcon({ className: k, html }) });
+  hlL = L.featureGroup([L.polyline(g, { ...vast, color: '#111', weight: 16 }), L.polyline(los, { ...vast, color: '#111', weight: 4, dashArray: '1 8' }), L.polyline(g, { ...vast, color: '#ffc72c', weight: 12 }), ...'brz'.split('').map(d => L.polyline(kleur(e => e.t === 'p' && S.net.trails[e.i].d === d), { ...vast, color: COL[d], weight: 5 })), L.polyline(kleur(e => e.t === 'l'), { ...vast, color: '#111', weight: 4 }), pijlL = L.polyline([], { ...vast, color: '#fff', weight: 2.5 })]).addTo(map);
+  if (g.length) hlL.addLayer(L.circleMarker(g[0][0], { ...vast, radius: 8, color: '#111', weight: 3, fillColor: '#fff', fillOpacity: 1 }));
+  if (h) { hlL.addLayer(L.circleMarker(h, { ...vast, radius: 7, color: '#fff', weight: 2.5, fillColor: '#111', fillOpacity: 1 })); hlL.addLayer(doelL = pil('lab doelhut', `<span>${ic('lunch')}${esc(tocht.kop)}</span>`, h, { interactive: true, zIndexOffset: 900 }).on('click', () => hutSheet(tocht.hut))); }
+  tocht.st.forEach((s, n) => { const k2 = stapLijn(s, 'k2'); if (!k2) return; const lab = pil('lab stip', `<span>${n + 1}</span><span class="${s.t}"${s.t === 'p' ? ` style="background:${COL[s.d]}"` : ''}>${s.t === 'p' ? esc(s.no || naam(s)) : ic('lift') + esc(s.nm)}</span>`, k2[k2.length >> 1], { zIndexOffset: 800 }); hlL.addLayer(lab); stapL.push({ lab, k2 }); });
+  if (inBeeld) { if (g.length || h) vak(L.latLngBounds([...g.flat(), ...h ? [h] : []])); } pijlen(); ruim();
+}
+function pijlen() {                                                                           // om de zoveel punten op je scherm een pijltje in de richting waarin je gaat
+  if (!pijlL) return; const uit = [], P = p => map.latLngToLayerPoint(p), T = (x, y) => map.layerPointToLatLng([x, y]); let over = 26;
+  for (const e of tocht.p) { if (e.t === 'w') continue; const g = lijnVan(e, 'k2').map(P); for (let j = 1; j < g.length; j++) { const a = g[j - 1], b = g[j], l = a.distanceTo(b); if (!l) continue; const x = (b.x - a.x) / l, y = (b.y - a.y) / l; for (; over <= l; over += 52) { const m = [a.x + x * over, a.y + y * over]; uit.push([T(m[0] - x * 5 - y * 4.5, m[1] - y * 5 + x * 4.5), T(m[0] + x * 1, m[1] + y * 1), T(m[0] - x * 5 + y * 4.5, m[1] - y * 5 - x * 4.5)]); } over -= l; } }
+  pijlL.setLatLngs(uit);
 }
 // Op de kaart: een teken bij elk gebied waar het dan sneeuwt, regent of waar de toppen in de wolken zitten. Geeft de zin voor onder de kaart terug.
 function buiKaart(min, zicht = true) {
@@ -653,33 +745,40 @@ let ver3 = 0, drieJob = null, kant3 = null, tekens3 = [], stand3 = ''; const sta
 let kan = null; const kan3d = () => { if (kan == null) try { const g = document.createElement('canvas').getContext('webgl2'); g?.getExtension('WEBGL_lose_context')?.loseContext(); kan = !!g; } catch { kan = false; } return kan; };
 const el = (k, html) => { const e = document.createElement('div'); e.className = k; e.innerHTML = html; return e; };
 function namen3() {
-  const N = [], best = {}, mid = g => g[g.length >> 1]; tekens3 = GG.map(G => { const e = el('kant', `<button data-kant="${G.g}"><span class="t"></span>${up(KANT(G.g))}</button>`); N.push({ p: G.plek, op: 120, kant: G.g, van: ver3, el: e }); return e.querySelector('.t'); });
+  const N = [], best = {}, mid = g => g[g.length >> 1], hut = (h, o) => N.push({ p: [h.lat, h.lon], op: 14, tot: 2600, el: el('lab hutnaam', `<span>${ic('lunch')}${esc(h.nm)}</span>`), ...o }), opHut = tocht?.hut ?? null; drie.hutten = gezocht ?? (opHut != null ? new Set([opHut]) : null);
+  if (opHut != null) hut(S.net.huts[opHut], { op: 30, tot: 1e9, doel: true, el: el('lab doelhut', `<span>${ic('lunch')}${esc(S.net.huts[opHut].nm)}</span>`) });
+  tocht?.st.forEach((s, n) => { const g = stapLijn(s, 'g'); if (g) N.push({ p: s.t === 'l' ? [0, 1].map(k => (g[0][k] + g.at(-1)[k]) / 2) : mid(g), op: s.t === 'l' ? 16 : 5, wijk: [0, 26, -26, 52, -52, 78, -78], el: el(`lab stap ${s.t === 'p' ? 'p' : 'lift'}`, `<span${s.t === 'p' ? ` style="background:${COL[s.d]}"` : ''}>${stapNaam(s, n)}</span>`) }); });
+  if (gezocht) for (const x of hutLijst()) if (gezocht.has(x.i)) hut(x.h, { tot: 1e9 });
+  tekens3 = GG.map(G => { const e = el('kant', `<button data-kant="${G.g}"><span class="t"></span>${up(KANT(G.g))}</button>`); N.push({ p: G.plek, op: 120, kant: G.g, van: ver3, el: e }); return e.querySelector('.t'); });
   for (const [nm, a] of Object.entries(S.net.base)) N.push({ p: [0, 1].map(k => a.reduce((s, n) => s + S.net.nodes[n][k], 0) / a.length), op: 40, tot: 9000, el: el('lab dorp', `<span>${esc(nm)}</span>`) });
+  if (tocht?.p.length) return drie.zetNamen(N);                                              // bij een route alleen de namen die je onderweg nodig hebt
   S.net.lifts.forEach((l, i) => { const a = l.g[0], b = l.g.at(-1); N.push({ p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], op: 16, tot: 8500, lift: i, el: el('lab lift', `<span>${esc(l.nm)}</span>`) }); });
   S.net.trails.forEach(t => { const k = t.no + t.d; if (t.no && (!best[k] || best[k].len < t.len)) best[k] = t; }); for (const t of Object.values(best)) N.push({ p: mid(t.g), op: 3, tot: 7500, piste: S.net.trails.indexOf(t), el: el('lab p', `<span style="background:${COL[t.d]};--k:${COL[t.d]}">${esc(t.no)}</span>`) });
   const top = new Set(C.begin(S.net)), gezet = []; S.net.trails.forEach((t, i) => {            // van dichtbij: waar begint een piste, en welk nummer heeft dit stuk?
     const k = t.no + t.d, erbij = (p, s, tot) => { if (gezet.some(q => q[0] === s + k && afst(q[1], p) < .15)) return; gezet.push([s + k, p]); N.push({ p, op: 3, tot, piste: i, ...s && { wijk: [0, 25, -25, 50, -50] }, el: el('lab p', `<span style="background:${COL[t.d]};--k:${COL[t.d]}">${s}${esc(t.no)}</span>`) }); };
     if (top.has(i)) erbij(t.g[0], 'Start ', 1600); if (t.no && best[k] !== t && t.len > 250) erbij(mid(t.g), '', 2400);
   });
-  for (const h of S.net.huts) if (!h.bar) N.push({ p: [h.lat, h.lon], op: 14, tot: 2600, el: el('lab hutnaam', `<span>${ic('lunch')}${esc(h.nm)}</span>`) });
+  if (!gezocht) S.net.huts.forEach((h, i) => { if (!h.bar && i !== opHut) hut(h); });
   drie.zetNamen(N);
 }
 const bouw3 = () => drieJob ??= (async () => {
   GG ??= B.maakGebieden(S.net); await needTerrain(); if (!S.terrain.dem) throw Error('hoogtes'); const { Kaart3D, DICHTBIJ } = await import('./kaart3d.js'); ver3 = DICHTBIJ; $('map3d').querySelectorAll('canvas,.namen').forEach(e => e.remove());
-  const k = new Kaart3D($('map3d'), { net: S.net, terrain: S.terrain, kanten: GG, tik: x => { ({ piste: pisteSheet, lift: liftSheet, hut: hutSheet })[x.soort](x.i); }, keek: g => { kant3 = g; zin3(); gaBij(); } }); await k.start(); drie = k; namen3(); stand3 = '';
+  const k = new Kaart3D($('map3d'), { net: S.net, terrain: S.terrain, kanten: GG, tik: x => { ({ piste: pisteSheet, lift: liftSheet, hut: hutSheet })[x.soort](x.i); }, keek: g => { kant3 = g; zin3(); gaBij(); } }); await k.start(); drie = k; naam3 = stand3 = '';
   k.kompas = (h, s) => { $('roos').setAttribute('transform', `rotate(${(-h * 180 / Math.PI).toFixed(1)})`); $('zonroos').setAttribute('transform', `rotate(${(s.az * 180 / Math.PI).toFixed(1)})`); $('zonroos').style.display = s.alt > 0 ? '' : 'none'; const ver = k.B.cam.d > DICHTBIJ; if ($('ga').hidden !== ver) gaBij(); if (!ver && !$('tip').hidden) { $('tip').hidden = true; store.set('tik3', 1); } };
-  k.bezet = () => { const r = $('map3d').getBoundingClientRect(); return ['lagen', 'plek', 'tip', 'ga', 'knop3'].map(i => $(i).getBoundingClientRect()).filter(q => q.width).map(q => [q.left - r.left + q.width / 2, q.top - r.top + q.height / 2, q.width / 2 + 3, q.height / 2 + 3]); };      // daar staan knoppen, dus geen namen
+  k.bezet = () => { const r = $('map3d').getBoundingClientRect(); return ['lagen', 'plek', 'tip', 'ga', 'eten', 'knop3'].map(i => $(i).getBoundingClientRect()).filter(q => q.width).map(q => [q.left - r.left + q.width / 2, q.top - r.top + q.height / 2, q.width / 2 + 3, q.height / 2 + 3]); };      // daar staan knoppen, dus geen namen
   k.kwijt = () => { if (Date.now() - gebouwd < 1e4) { kan = false; S.err.drie = 1; } if (!document.hidden && S.tab === 'kaart' && S.laag === 'drie') renderMap(); }; const gebouwd = Date.now();      // de telefoon gooide de tekening weg: opnieuw. Gebeurt dat meteen weer, dan kan hij het niet aan en komt de pistekaart terug
   if (param.has('test')) k.vastScherp = true; return k;
 })().catch(e => { drieJob = null; drie = null; throw e; });
-function kijk3(ms) { route && !kijk ? drie.naarRoute(route.map(e => e.t === 'p' ? S.net.trails[e.i].g : e.t === 'l' ? S.net.lifts[e.i].g : null).filter(Boolean)) : kijk ? drie.naar(kijk, 1100, ms) : S.loc ? drie.naar(S.net.nodes[C.startOf(S.net, S.loc)], 3400, ms) : drie.vlieg(drie.alles(), ms); }
+function kijk3(ms) { const h = bijHut('g'), g = tocht ? [...tocht.p.map(e => lijnVan(e, 'g')), ...h ? [[h]] : []] : []; tocht?.p.length ? drie.naarRoute(g) : gezocht?.size < 30 ? drie.naarRoute([[...gezocht].map(i => [S.net.huts[i].lat, S.net.huts[i].lon])]) : h ? drie.naar(h, 1100, ms) : !gezocht && S.loc ? drie.naar(S.net.nodes[C.startOf(S.net, S.loc)], 3400, ms) : drie.vlieg(drie.alles(), ms); }
+let naam3 = '';
 async function render3() {
-  if (drie?.weg) { drie = drieJob = null; } const eerst = !drie, nieuw = !!S.hl; if (nieuw) { route = S.hl; S.hl = null; }     // weg: de telefoon gooide de tekening weg, bijvoorbeeld op de achtergrond
+  if (drie?.weg) { drie = drieJob = null; } const eerst = !drie, nieuw = nieuwBeeld; nieuwBeeld = false;     // weg: de telefoon gooide de tekening weg, bijvoorbeeld op de achtergrond
   $('laad3').hidden = !eerst; if (eerst) $('laad3').textContent = '3D laden…'; zonOp();
   if (eerst) try { await bouw3(); } catch (e) { $('laad3').textContent = e.message === 'hoogtes' ? 'De hoogtes van de bergen laden lukt nu niet. Probeer het zo nog eens, met internet.' : '3D lukt niet op deze telefoon. De pistekaart werkt wel.'; return; }
   if (S.laag !== 'drie' || S.tab !== 'kaart') return; $('laad3').hidden = true;
-  const P = new Set(route?.filter(e => e.t === 'p').map(e => e.i)), Q = new Set(route?.filter(e => e.t === 'l').map(e => e.i)), k = [S.st.trail, S.st.lift, [...P], [...Q], S.net.lifts.map(l => +vers(l.k)), S.loc?.kind === 'lift' && S.loc.i].join('|');
-  if (k !== stand3) { stand3 = k; drie.B.stand({ dicht: i => S.st.trail[i] === 'closed', kies: i => P.has(i), lift: i => S.st.lift[i], kiesLift: i => Q.has(i), draait: i => S.st.lift[i] === 'open' && vers(S.net.lifts[i].k) }); for (const n of drie.namen) if (n.piste != null) n.el.classList.toggle('dicht', S.st.trail[n.piste] === 'closed'); else if (n.lift != null) { n.el.classList.toggle('dicht', S.st.lift[n.lift] === 'closed'); n.el.classList.toggle('hier', S.loc?.kind === 'lift' && S.loc.i === n.lift); } const weg = n => n.piste != null && S.st.trail[n.piste] === 'closed'; drie.namen.sort((a, b) => weg(a) - weg(b)); }      // stoeltjes bewegen alleen als de lift volgens de stand van vandaag open is
+  const T = tocht, P = new Set(T?.p.filter(e => e.t === 'p').map(e => e.i)), Q = new Set(T?.p.filter(e => e.t === 'l').map(e => e.i)), nk = `${T?.hut}|${T?.p.map(e => e.t + e.i)}|${gezocht && [...gezocht]}`, k = [T?.tot?.i, S.st.trail, S.st.lift, [...P], [...Q], S.net.lifts.map(l => +vers(l.k)), S.loc?.kind === 'lift' && S.loc.i].join('|');
+  if (nk !== naam3) { naam3 = nk; namen3(); stand3 = ''; }
+  if (k !== stand3) { stand3 = k; drie.B.stand({ dicht: i => S.st.trail[i] === 'closed', kies: (i, s) => P.has(i) && !(T.tot?.i === i && s > T.tot.len), lift: i => S.st.lift[i], kiesLift: i => Q.has(i), draait: i => S.st.lift[i] === 'open' && vers(S.net.lifts[i].k) }); for (const n of drie.namen) if (n.piste != null) n.el.classList.toggle('dicht', S.st.trail[n.piste] === 'closed'); else if (n.lift != null) { n.el.classList.toggle('dicht', S.st.lift[n.lift] === 'closed'); n.el.classList.toggle('hier', S.loc?.kind === 'lift' && S.loc.i === n.lift); } const weg = n => n.piste != null && S.st.trail[n.piste] === 'closed'; drie.namen.sort((a, b) => weg(a) - weg(b)); }      // stoeltjes bewegen alleen als de lift volgens de stand van vandaag open is
   const p = mijnPlek(); if (p) drie.zetMij([p.lat, p.lon]); else { drie.ik?.remove(); drie.ik = null; } if (!$('blad').open) drie.open(); if (eerst || nieuw) kijk3(eerst ? 0 : undefined); weer3(); loadLadder().then(n => { if (n) weer3(); });
 }
 let nu3 = null, morgen3 = false;                                                             // morgen3: op de 3D-kaart naar morgen kijken. Dan rekent alles zoals 's avonds: een vooruitblik, zonder webcam
@@ -786,12 +885,12 @@ const mijnPlek = () => { const p = S.fixes.at(-1); return p && Date.now() - p.t 
 function gpsKlaar() {
   const p = S.fixes.at(-1), r = p?.t >= gpsStart ? C.locate(S.net, S.fixes) : null; if (!r && watch != null && Date.now() - gpsStart < GPS.zoek - 500) { gpsKlok = setTimeout(gpsKlaar, GPS.zoek - GPS.aan); return; }
   gpsUit(); if (!r) S.gps = 'geen'; else if (r.kind === 'buiten' && !S.run && S.loc && !S.loc.manual) S.loc = null;      // wel een plek, maar niet bij een lift of piste: dan klopt de vorige niet meer
-  render(); naarMij();
+  render(); if (!verder()) naarMij();
 }
 function startGps(voor) {
-  if (!navigator.geolocation) { S.gps = 'geweigerd'; render(); return naarMij(); }
+  if (!navigator.geolocation) { S.gps = 'geweigerd'; render(); return verder() || naarMij(); }
   gpsUit(); if (S.gps !== 'aan' || !(Date.now() - S.fixes.at(-1)?.t < 6e4)) S.gps = 'zoekt'; gpsStart = Date.now(); if (voor) gpsVoor = gpsStart; gpsKlok = setTimeout(gpsKlaar, GPS.aan);
-  watch = navigator.geolocation.watchPosition(onFix, e => { if (e.code !== 1) return; S.gps = 'geweigerd'; gpsUit(); render(); naarMij(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 }); render(); naarMij();
+  watch = navigator.geolocation.watchPosition(onFix, e => { if (e.code !== 1) return; S.gps = 'geweigerd'; gpsUit(); render(); if (!verder()) naarMij(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 }); render(); naarMij();
 }
 function onFix(p) {
   const { latitude: lat, longitude: lon, accuracy: acc } = p.coords, t = Date.now(); S.fixes.push({ lat, lon, acc, t }); S.fixes = S.fixes.filter(f => t - f.t < 18e4).slice(-40);   // eigen klok: de tijd bij een gps-punt verschilt per browser
@@ -811,14 +910,19 @@ function lichtrand() {                                                          
   document.documentElement.style.setProperty('--rand', k || 'var(--bg)'); const v = k || getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = v; });
 }
 addEventListener('scroll', lichtrand, { passive: true });
-const keep = () => store.set('sessie', { t: Date.now(), net: S.net?.id, loc: S.loc, run: S.run, doel: S.doel });
+const keep = () => store.set('sessie', { t: Date.now(), net: S.net?.id, loc: S.loc, run: S.run, doel: S.doel, hut: tocht?.hut });
 function show(t) { S.tab = t; for (const k in VIEW) $(k).hidden = k !== t; document.querySelectorAll('nav button').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); render(); if (t !== 'kaart') { drie?.uit(); window.scrollTo(0, 0); } }
 const toggle = (set, k, key) => { set.has(k) ? set.delete(k) : set.add(k); store.set(key, [...set]); };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.tab) { if (d.tab === 'kaart') { route = kijk = null; hlL?.remove(); hlL = null; } show(d.tab); }
+  if (d.tab) { if (d.tab === 'kaart') { if (tocht?.hut == null) tocht = null; gezocht = null; } show(d.tab); }      // een route naar een hut blijft staan tot je hem sluit, ook als je even bij Nu kijkt
   else if (d.laag) { S.laag = d.laag; store.set('laag', S.laag); renderMap(); opnieuw(); }
+  else if ('gps' in d && naPlek && $('blad').open) { b.textContent = 'Je plek zoeken…'; b.disabled = true; startGps(true); }
   else if ('gps' in d) { if ($('blad').open) { S.loc = S.run = null; closeSheet(); show('nu'); } startGps(true); }
+  else if ('eten' in d) { vraagHut = gezocht ? vraagHut : ''; alleHutten = false; etenSheet(); }
+  else if (d.hut) hutSheet(+d.hut);
+  else if (d.stap) naarStap(+d.stap);
+  else if ('sluitweg' in d) { tocht = gezocht = null; renderMap(); }
   else if ('kies' in d) chooser();
   else if (d.lift) { const i = +d.lift; pickLift(i, S.net.lifts[i].both && d.van != null && +d.van === S.net.lifts[i].s.at(-1)); }
   else if (d.focus) { toggle(S.focus, d.focus, 'focus'); S.more = false; render(); }
@@ -828,8 +932,8 @@ document.addEventListener('click', e => {
   else if (d.gebied) gebiedSheet(+d.gebied);
   else if (d.doel) { S.doel = +d.doel; S.run = null; closeSheet(); show('nu'); window.scrollTo(0, 0); }
   else if ('geendoel' in d) { S.doel = null; render(); window.scrollTo(0, 0); }
-  else if ('wegkaart' in d) { kijk = null; S.hl = weg; show('kaart'); }
-  else if (d.kaart) { kijk = null; S.hl = (d.kaart === '-1' ? S.run : shown[d.kaart]).path; show('kaart'); }
+  else if ('wegkaart' in d) opKaart({ ...weg });
+  else if (d.kaart) { const o = d.kaart === '-1' ? S.run : shown[d.kaart]; opKaart({ kop: d.kaart === '-1' ? 'Je afdaling' : 'Deze afdaling', min: o.min, p: o.path }); }
   else if ('anders' in d) { for (const x of S.run.path) if (x.t === 'p') S.done.delete(S.net.trails[x.i].id); store.set('done', [...S.done]); S.run = null; render(); }
   else if ('meer' in d) { S.more = !S.more; render(); }
   else if ('terug' in d) routeHome();
@@ -866,7 +970,7 @@ async function start() {
   S.now = clock();
   try { S.net = C.makeNet(await getJson('data/net.json', 30000)); } catch { $('nu').innerHTML = '<h1>Laden mislukt</h1><p>Open de app één keer met internet, daarna werkt hij ook zonder.</p>'; return; }
   // iOS sluit apps op de achtergrond af: pak je plek en afdaling van daarnet weer op
-  const last = store.get('sessie', null); if (last && last.net === S.net.id && Date.now() - last.t < 5 * HOUR / 4 && (last.loc?.kind === 'lift' ? S.net.lifts[last.loc.i] : S.net.trails[last.loc?.i])) { S.loc = last.loc; S.run = last.run; S.doel = last.doel ?? null; }
+  const last = store.get('sessie', null); if (last && last.net === S.net.id && Date.now() - last.t < 5 * HOUR / 4 && (last.loc?.kind === 'lift' ? S.net.lifts[last.loc.i] : S.net.trails[last.loc?.i])) { S.loc = last.loc; S.run = last.run; S.doel = last.doel ?? null; if (S.net.huts[last.hut]) tocht = { hut: last.hut, p: [], st: [] }; nieuwBeeld = true; }
   recompute(); render();
   refresh(); if (!sunTable(S.now.day)) needTerrain().then(() => { sunTable(S.now.day); render(); });
   // Niet in beeld? Dan doet de app niets: geen gps, geen tekening, geen klok en geen internet

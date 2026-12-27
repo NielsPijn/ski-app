@@ -115,6 +115,19 @@ test('hutten: wat we weten heeft een bron, en Lisa Alm en Almstadl staan op hun 
   const c = ctx(openAll, 720), near = (lift, nm) => C.lunch(net, net.lifts[L(lift)].s.at(-1), c).find(x => x.h.nm === nm)?.min; log('Almstadl', near('Flying Mozart 2', 'Almstadl'), 'Lisa Alm', near('Spacejet 2', 'Lisa Alm')); assert(near('Flying Mozart 2', 'Almstadl') < 12 && near('Spacejet 2', 'Lisa Alm') < 12);
   assert(!net.huts.some(h => /Oberga/.test(h.nm)), 'Obergassalm is alleen in de zomer open');
 });
+test('naar een hut: elke stap sluit aan, en de laatste piste telt tot aan de hut', () => {
+  const c = ctx(openAll, 660); let n = 0, geknipt = 0;
+  for (const nm of ['Buchaubahn', 'Achterjet', 'Champion Shuttle']) { const van = net.lifts[L(nm)].s.at(-1); net.huts.forEach((h, i) => {
+    const x = C.naarHut(net, van, c, i); if (!x) return; n++; let bij = van; for (const e of x.p) { const a = e.a ?? net.trails[e.i].a; assert.equal(a, bij, h.nm); bij = e.b ?? net.trails[e.i].b; }
+    const r = C.lunch(net, van, c, { max: 600 }).find(q => q.i === i); assert(Math.abs(r.min - x.min) < 1e-9); assert(x.st.every(s => s.t !== 'p' || s.len > 0), h.nm);
+    if (x.tot) { const t = net.trails[x.tot.i], p = t.g[x.tot.j]; geknipt += x.tot.len < t.len - 50; assert(x.tot.len <= t.len + 5); assert(t.g.every(q => C.dist(q, [h.lat, h.lon]) >= C.dist(p, [h.lat, h.lon]) - 1e-6), h.nm); }
+  }); }
+  log(`${n} routes, ${geknipt} houden halverwege een piste op`); assert(n > 120 && geknipt > 20);
+  assert.equal(C.naarHut(net, net.lifts[L('Buchaubahn')].s.at(-1), ctx({ trail: openAll.trail, lift: net.lifts.map(l => l.nm === 'G-Link' ? 'closed' : 'open') }, 660), net.huts.indexOf(H('Wagrainerhaus'))), null, 'zonder G-Link geen verzonnen weg');
+});
+test('hutten zoeken: op naam, plaats en gerecht, zonder accenten, en geen bars', () => {
+  const over = h => [h.svc, h.eten], z = q => C.zoekHutten(net, q, over).map(i => net.huts[i].nm); assert.equal(z('').length, net.huts.filter(h => !h.bar).length); assert(z('KUHBERG').some(n => n.startsWith('Kühberg'))); assert(z('grossunterberg').length === 1); assert(z('pizza eigen').includes('Buchauhütte')); assert.deepEqual(z('sushi'), []); assert.deepEqual(z('fliegenpilz'), []);
+});
 test('hutten: rustdagen', () => {
   const d = (nm, day) => C.hutClosed(H(nm), day);
   assert.equal(d('Grafenbergalm', '2026-12-31'), 'hut'); assert.equal(d('Grafenbergalm', '2026-12-27'), ''); assert.equal(d('Sonnalm', '2026-12-28'), ''); assert.equal(d('Sonnalm', '2027-01-11'), 'hut'); assert.equal(d('Sonnalm', '2027-01-04'), '');

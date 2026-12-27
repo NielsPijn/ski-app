@@ -177,7 +177,7 @@ export const steps = (net, path) => {
   for (const e of path) {
     const last = r.at(-1);
     if (e.t === 'p') { const t = net.trails[e.i]; if (sameRun(last, t)) { last.len += t.len; last.ids.push(e.i); } else r.push({ t: 'p', no: t.no, nm: t.nm, d: t.d, len: t.len, ids: [e.i] }); }
-    else if (e.t === 'l') { if (last?.t !== 'l' || last.i !== e.i) r.push({ t: 'l', i: e.i, nm: net.lifts[e.i].nm, ...(e.af ? { af: true } : {}) }); }
+    else if (e.t === 'l') { if (last?.t !== 'l' || last.i !== e.i) r.push({ t: 'l', i: e.i, nm: net.lifts[e.i].nm, ...(e.af ? { af: true } : {}), ...(e.back ? { back: true } : {}) }); }
     else r.push({ t: 'w', len: net.walks[e.i].len });
   }
   // korte verbindingsstukjes horen bij het vorige of volgende stuk
@@ -292,20 +292,32 @@ export function hutClosed(h, day) {
 export function lunch(net, start, c, { max = 60 } = {}) {
   const cost = gentle(net), P = paths(net, [start], c, { cost }), r = [];
   net.huts.forEach((h, i) => {
-    let w = Infinity, m = Infinity, end = null, part = null;
+    let w = Infinity, m = Infinity, end = null, part = null, tot = null;
     for (const k of h.t) {                                     // alle pistes langs de hut: één open piste is genoeg
       const t = net.trails[k]; if (c.st.trail[k] === 'closed' || c.allow[t.d] === false || P.T[t.a] === Infinity) continue;
-      let best = Infinity, at = 0, run = 0;
-      t.g.forEach((p, j) => { if (j) run += dist(t.g[j - 1], p); const d = dist(p, [h.lat, h.lon]); if (d < best) { best = d; at = run; } });
-      const q = at / RULES.ski / 60 + best / 60, x = P.D[t.a] + cost({ t: 'p', i: k }, q); if (x < w) { w = x; m = P.T[t.a] + q; end = t.a; part = k; }
+      let best = Infinity, at = 0, run = 0, n = 0;
+      t.g.forEach((p, j) => { if (j) run += dist(t.g[j - 1], p); const d = dist(p, [h.lat, h.lon]); if (d < best) { best = d; at = run; n = j; } });
+      const q = at / RULES.ski / 60 + best / 60, x = P.D[t.a] + cost({ t: 'p', i: k }, q); if (x < w) { w = x; m = P.T[t.a] + q; end = t.a; part = k; tot = { j: n, len: at }; }
     }
     const near = dist(net.nodes[h.n], [h.lat, h.lon]);
-    if (near < 130 && P.D[h.n] + near / 60 < w) { m = P.T[h.n] + near / 60; end = h.n; part = null; }
+    if (near < 130 && P.D[h.n] + near / 60 < w) { m = P.T[h.n] + near / 60; end = h.n; part = tot = null; }
     if (m > max) return;
     const path = P.to(end);
-    r.push({ i, h, min: m, path, last: part, lifts: new Set(path.filter(e => e.t === 'l').map(e => e.i)).size });
+    r.push({ i, h, min: m, path, last: part, tot, lifts: new Set(path.filter(e => e.t === 'l').map(e => e.i)).size });
   });
   return r;
+}
+// De route naar één hut, tot aan de hut: van de laatste piste telt alleen het stuk erboven. null = geen open route.
+export function naarHut(net, start, c, i) {
+  const x = lunch({ ...net, huts: [net.huts[i]] }, start, c, { max: 600 })[0]; if (!x) return null;
+  const tot = x.last != null && x.tot.len >= 30 ? { i: x.last, ...x.tot } : null, p = tot ? [...x.path, { t: 'p', i: x.last }] : x.path, st = steps(net, p), l = st.at(-1);
+  if (tot && l?.ids?.at(-1) === tot.i) l.len -= net.trails[tot.i].len - tot.len;
+  return { p, st, tot, min: x.min, eind: x.last != null ? net.trails[x.last].b : net.huts[i].n };
+}
+// Zoeken op wat er van een hut bekend is. Elk woord moet erin staan, accenten en hoofdletters doen er niet toe.
+const kaal = s => s.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[^a-z0-9 ]/g, '');
+export function zoekHutten(net, q, over) {
+  const w = kaal(q).split(' ').filter(Boolean); return net.huts.map((h, i) => i).filter(i => { const h = net.huts[i], t = kaal([h.nm, ...over(h)].filter(Boolean).join(' ')); return !h.bar && w.every(x => t.includes(x)); });
 }
 
 // ---------- waar ben ik ----------

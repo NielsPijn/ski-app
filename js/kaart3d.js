@@ -9,6 +9,7 @@ const DRAAI = 105 * G, SAMEN = 18, SLEEP = 1.3, KNIJP = .8, TWIST = .28;
 const SCHERP = [[2, 1.5, .7, 1000], [1.5, 1.25, .55, 800], [1.25, 1, .45, 550], [1, 1, .35, 350]];      // punten per schermpunt als je stilstaat, als je beweegt en voor de wolken, en tot hoe ver (m) alle bomen er staan. Is de telefoon te traag, dan een stap grover
 
 export class Kaart3D {
+  // hutten: een Set met de hutten waar het nu om gaat (gezocht, of het doel van je route). Die kun je ook van ver aantikken
   // tik: ({ soort, i }) bij een piste, lift of hut. keek: (kant of null) als je bij een andere kant van de berg uitkomt
   constructor(vak, { net, terrain, kanten, tik, keek }) {
     this.vak = vak; this.net = net; this.kanten = kanten; this.tik = tik; this.keek = keek; this.B = new Berg(vak, { net, terrain }); this.namen = []; this.aan = false; this.kant = undefined; this.stap = 0; this.klok = 0; this.stil = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -77,16 +78,16 @@ export class Kaart3D {
   vast() { const b = this.B.blik(), h = this.B.prik(b.w / 2, b.h / 2, b), c = this.B.cam; if (!h) return; const v = h.map((a, i) => a - b.oog[i]), d = Math.hypot(...v); if (d < DICHT * .8 || d > VER * 1.2) return; this.B.cam = { x: h[0], y: h[1], z: h[2], d, h: c.h + om(Math.atan2(v[0], -v[2]) - c.h), p: klem(Math.asin(-v[1] / d), ...STIJL) }; }   // het midden van je scherm wordt het punt waar je omheen draait
   raak(x, y) {                                                                               // wat ligt er onder je vinger? Van ver breng je de berg dichterbij, van dichtbij gaat een piste, lift of hut open
     const B = this.B, b = B.blik(), c = B.cam, p = B.prik(x, y, b);
-    if (c.d < TIK) {
+    if (c.d < TIK || this.hutten) {
       let best = null; const zet = (d, soort, i) => { if (!best || d < best.d) best = { d, soort, i }; };
-      if (c.d < 4500) this.net.huts.forEach((h, i) => { if (h.bar) return; const [X, Z] = wereld([h.lat, h.lon]), q = [X, B.hoogte(X, Z) + 5, Z], s = B.scherm(q, b); if (s && Math.hypot(s[0] - x, s[1] - y) < 24 && !B.verborgen(q, b)) zet(Math.hypot(s[0] - x, s[1] - y) * .7, 'hut', i); });
-      B.baan.forEach((l, i) => { for (let j = 1; j < l.p.length; j++) { const q = B.scherm(l.p[j - 1], b), r = B.scherm(l.p[j], b); if (!q || !r) continue; const dx = r[0] - q[0], dy = r[1] - q[1], t = klem(((x - q[0]) * dx + (y - q[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(q[0] + dx * t - x, q[1] + dy * t - y); if (d < 18 && (!best || d < best.d) && !B.verborgen(l.p[j], b)) zet(d, 'lift', i); } });
-      for (const r of [0, 9, 18]) { if (best && best.d <= r) break; let raak = -1; for (let k = 0; k < (r ? 8 : 1) && raak < 0; k++) { const q = B.prik(x + Math.cos(k * Math.PI / 4) * r, y + Math.sin(k * Math.PI / 4) * r, b); if (q) raak = B.pisteBij(q[0], q[2], 4); } if (raak >= 0) { zet(r, 'piste', raak); break; } }
+      if (c.d < 4500 || this.hutten) this.net.huts.forEach((h, i) => { if (h.bar || this.hutten && !this.hutten.has(i)) return; const [X, Z] = wereld([h.lat, h.lon]), q = [X, B.hoogte(X, Z) + 5, Z], s = B.scherm(q, b); if (s && Math.hypot(s[0] - x, s[1] - y) < 24 && !B.verborgen(q, b)) zet(Math.hypot(s[0] - x, s[1] - y) * .7, 'hut', i); });
+      if (c.d < TIK) B.baan.forEach((l, i) => { for (let j = 1; j < l.p.length; j++) { const q = B.scherm(l.p[j - 1], b), r = B.scherm(l.p[j], b); if (!q || !r) continue; const dx = r[0] - q[0], dy = r[1] - q[1], t = klem(((x - q[0]) * dx + (y - q[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(q[0] + dx * t - x, q[1] + dy * t - y); if (d < 18 && (!best || d < best.d) && !B.verborgen(l.p[j], b)) zet(d, 'lift', i); } });
+      if (c.d < TIK) for (const r of [0, 9, 18]) { if (best && best.d <= r) break; let raak = -1; for (let k = 0; k < (r ? 8 : 1) && raak < 0; k++) { const q = B.prik(x + Math.cos(k * Math.PI / 4) * r, y + Math.sin(k * Math.PI / 4) * r, b); if (q) raak = B.pisteBij(q[0], q[2], 4); } if (raak >= 0) { zet(r, 'piste', raak); break; } }
       if (best) return this.tik(best);
     }
     if (p) this.vlieg({ x: klem(p[0], -10500, 10500), z: klem(p[2], -7000, 7000), d: c.d > TIK ? 4200 : Math.max(240, c.d * .5), h: c.h, p: klem(c.p, 18 * G, 50 * G) });
   }
-  // ---- namen. Elk: { p: [breedte, lengte], op: meters boven de grond, el, van, tot: tussen welke afstanden je hem ziet, altijd, kant, wijk: hoeveel punten hij omhoog of omlaag mag als het vol is }
+  // ---- namen. Elk: { p: [breedte, lengte], op: meters boven de grond, el, van, tot: tussen welke afstanden je hem ziet, altijd, kant, wijk: hoeveel punten hij omhoog of omlaag mag als het vol is, doel: de hut van je route, die blijft naast de rand staan }
   zetNamen(L) {
     this.laag.replaceChildren(...L.map(n => n.el)); this.namen = L.map(n => { const [x, z] = wereld(n.p); n.el.classList.add('n3'); n.el.style.visibility = 'hidden'; return { van: 0, tot: 1e9, op: 0, ...n, x, z, zie: false }; }); this.wek(true);
   }
@@ -96,8 +97,8 @@ export class Kaart3D {
       if (schik) {
         let zie = !!s && d >= n.van && d < n.tot && s[0] > 0 && s[0] < b.w && s[1] > 0 && s[1] < b.h && !(kant && n.kant === this.kant) && (kant || !this.B.verborgen([n.x, n.y + n.op + 6, n.z], b));
         if (zie) {
-          n.w ??= n.el.firstChild.offsetWidth / 2 + 3; n.h ??= n.el.firstChild.offsetHeight / 2 + 2; n.rx = kant ? klem(s[0], n.w + 4, b.w - n.w - 4) - s[0] : 0; const x = s[0] + n.rx, vrij = dy => s[1] + dy > n.h && s[1] + dy < b.h - n.h && x > n.w - 6 && x < b.w - n.w + 6 && !vol.some(q => Math.abs(q[0] - x) < q[2] + n.w && Math.abs(q[1] - s[1] - dy) < q[3] + n.h);
-          n.dy = (kant ? [-26, -52, 0, -78, 26, -104, 52, 78, -130, 104, 130, 156, 182, 208] : n.wijk ?? [0]).find(vrij); if (n.dy == null) zie = false; else vol.push([x, s[1] + n.dy, n.w, n.h]);
+          n.w ??= n.el.firstChild.offsetWidth / 2 + 3; n.h ??= n.el.firstChild.offsetHeight / 2 + 2; n.rx = kant || n.doel ? klem(s[0], n.w + 4, b.w - n.w - 4) - s[0] : 0; const x = s[0] + n.rx, vrij = dy => s[1] + dy > n.h && s[1] + dy < b.h - n.h && x > n.w - 6 && x < b.w - n.w + 6 && !vol.some(q => Math.abs(q[0] - x) < q[2] + n.w && Math.abs(q[1] - s[1] - dy) < q[3] + n.h);
+          n.dy = (n.doel ? [-16, 34, -46, 60, -72, 86, -98, 112] : kant ? [-26, -52, 0, -78, 26, -104, 52, 78, -130, 104, 130, 156, 182, 208] : n.wijk ?? [0]).find(vrij); if (n.dy == null) zie = false; else vol.push([x, s[1] + n.dy, n.w, n.h]);
         }
         if (zie !== n.zie) { n.zie = zie; n.el.style.visibility = zie ? '' : 'hidden'; }
       }
