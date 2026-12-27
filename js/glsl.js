@@ -70,7 +70,7 @@ void main() {
   vec2 k = weerPlek(P.xz), b = (P.xz / C + O) / 2. / vec2(BS), e = min(k, 1. - k) * vec2(KS) / 24.; float in_ = clamp(min(e.x, e.y), 0., 1.), afst = distance(P, oog), pm = afst * mpp;
   vec2 g = mix(texture(nB, b).rg, texture(nK, k).rg, in_); float schijn = mix(texture(sB, b).r, texture(sK, k).r, in_); vec4 l = mix(texture(bB, b), texture(bK, k), in_);   // l: bos, holte, huizen, water
   vec4 r1 = texture(ruis, P.xz / 97.), r2 = texture(ruis, P.xz / 700.), r3 = texture(ruis, vec2(P.x * .8 - P.z * .6, P.x * .6 + P.z * .8) / 1930.);
-  // ---- piste: de dichtstbijzijnde lijn, precies uitgerekend. Van heel ver een gekleurde lijn, anders een geprepareerde baan van sneeuw met een dunne gekleurde rand. Sta je erbij, dan zie je alleen nog de paaltjes
+  // ---- piste: de dichtstbijzijnde lijn, precies uitgerekend. Van heel ver een gekleurde lijn, anders een geprepareerde baan van sneeuw met een doorlopende gekleurde rand, die naar binnen toe wegloopt: zo zie je aan welke kant de piste ligt, ook als alles wit is
   float best = 1e9, eerst = 1e9, bt = 0., bs = 0.; int bi = 0; vec2 ri = vec2(1., 0.);
   if (in_ > .5) { ivec2 q = ivec2(floor(k * vec2(KS) - .5)); int vorig = 0;
     for (int j = 0; j < 4; j++) { int id = int(texelFetch(idK, q + ivec2(j & 1, j >> 1), 0).r); bool k0 = id > 32767; id &= 32767; if (id == 0 || id == vorig || id == bi) continue; vorig = id;
@@ -80,9 +80,9 @@ void main() {
   if (bi > 0) {
     ivec2 a = ivec2(bi & 1023, (bi >> 10) * 3); vec4 w4 = texelFetch(lijn, a + ivec2(0, 1), 0), v = texelFetch(lijn, a + ivec2(0, 2), 0); float w = bs > 0. ? mix(w4.y, w4.w, bt) : mix(w4.x, w4.z, bt), s = v.y + bt * v.z; int vl = int(v.w);
     dicht = (vl & 1) > 0; kies = (vl & 2) > 0; pk = dicht ? vec3(.2, .24, .29) : KL[int(v.x)];
-    float van = smoothstep(3.4, 1.7, w / pm), hw = max(w, (kies ? 3.2 : 1.7) * pm), aa = pm * .7, dw = max(.4, 1.15 * pm);        // van: 1 is ver weg (lijn), 0 is dichtbij (baan)
-    baan = smoothstep(hw + aa, hw - aa, best); float rk = smoothstep(hw - aa, hw + aa, best) * smoothstep(hw + dw + aa, hw + dw - aa, best) * (dicht || kies ? 1. : smoothstep(.25, 1.3, pm) * .85);
-    kleurig = mix(rk, baan, van); wit = van * smoothstep(hw + 1.5 * pm + aa, hw + 1.5 * pm - aa, best);
+    float van = smoothstep(3.4, 1.7, w / pm), hw = max(w, (kies ? 3.2 : 1.7) * pm), aa = pm * .7, dw = max(.5, 1.7 * pm);        // van: 1 is ver weg (lijn), 0 is dichtbij (baan)
+    baan = smoothstep(hw + aa, hw - aa, best); float rk = smoothstep(hw - aa, hw + aa, best) * smoothstep(hw + dw + aa, hw + dw - aa, best) * (dicht || kies ? 1. : .92);
+    kleurig = max(mix(rk, baan, van), kies ? 0. : (1. - van) * baan * (dicht ? .10 : .025 + .26 * exp(-(hw - best) / max(1.6, min(w * .22, 5. * pm + 1.6))))); wit = van * smoothstep(hw + 1.5 * pm + aa, hw + 1.5 * pm - aa, best);
     if (dicht) kleurig *= mix(1., step(.45, fract(s / max(26., pm * 12.))), .85);
     // de baan zelf: vlak gemaakt, ribbels van de pistebully, een naad per werkgang en sporen naar beneden. Langs de rand een walletje
     float zij = best * bs, gang = fract(zij / 5.4 + .5) - .5; vec2 dw2 = vec2(-ri.y, ri.x); rib = (1. - van) * baan * (dicht ? .25 : 1.); naad = rib * smoothstep(.05 + .12 * pm, .0, abs(gang)) * smoothstep(2.4, .5, pm);
@@ -95,7 +95,7 @@ void main() {
   vec3 N = normalize(vec3(-g.x, 1., -g.y)); float helling = (1. - N.y) * (1. - bosg);
   float bos = smoothstep(.3, .62, l.r + (r1.g - .5) * .5 * smoothstep(6., 1.5, pm) + (r2.g + r3.g - 1.) * .55 * smoothstep(2., 7., pm)) * (1. - baan), kroon = smoothstep(900., 4300., afst);                      // van dichtbij staan er echte bomen, van ver is het een donker dek
   vec3 al = vec3(.90, .925, .96) * (.93 + .10 * (r2.r - .5) + .05 * (r1.b - .5) * veeg); float rots = smoothstep(.36, .60, helling + (r1.g - .5) * .30 + (r2.r - .5) * .1) * (1. - baan) * (1. - l.r); al = mix(al, vec3(.17, .165, .17), rots * .8);
-  vec3 dek = mix(vec3(.022, .046, .036), vec3(.085, .120, .115), clamp(.25 + (r1.g + texture(ruis, vec2(P.x * .53 - P.z * .85, P.x * .85 + P.z * .53) / 151.).g - 1.) * .8 * smoothstep(5., 1.2, pm) + (r3.r - .5) * .7 + (r2.g - .5) * .5, 0., 1.)); al *= 1. + rib * .05 - naad * .10 + spoor * .10; al = mix(al, mix(al * vec3(.80, .83, .84), dek, kroon), bos);
+  vec3 dek = mix(vec3(.022, .046, .036), vec3(.085, .120, .115), clamp(.25 + (r1.g + texture(ruis, vec2(P.x * .53 - P.z * .85, P.x * .85 + P.z * .53) / 151.).g - 1.) * .8 * smoothstep(5., 1.2, pm) + (r3.r - .5) * .7 + (r2.g - .5) * .5, 0., 1.)); al *= 1. + rib * .06 - naad * .10 + spoor * .10; al *= mix(vec3(1.), vec3(.86, .885, .915) * (.94 + .16 * texture(ruis, P.xz / 23.).g), (1. - baan) * (1. - l.b) * smoothstep(9., 2.5, pm)); al = mix(al, mix(al * vec3(.80, .83, .84), dek, kroon), bos);
   al = mix(al, vec3(.46, .47, .50), smoothstep(.35, .65, l.b) * .5 * (1. - baan)); al = mix(al, vec3(.42, .55, .64), smoothstep(.4, .6, l.a) * (1. - baan));
   // ---- licht
   float zd = zonDoor(P), kom = max(dot(N, zon), 0.), wo = wolkDeel(P); float hol = clamp((l.g - .5) * 1.6, -.4, .3);

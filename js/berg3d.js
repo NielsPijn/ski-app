@@ -65,7 +65,7 @@ const laadPlaat = async (u, w, h) => { const i = new Image(); i.src = u; await i
 export class Berg {
   constructor(vak, { net, terrain }) { this.vak = vak; this.net = net; this.t = terrain; this.cam = { x: 0, z: 0, d: 9000, h: 180 * G, p: 32 * G }; this.fijn = new Map(); this.px = Math.min(devicePixelRatio, 2); this.fijnheid = .7; this.bosver = 1000; this.doek = document.createElement('canvas'); this.doek.className = 'berg3d'; vak.append(this.doek); }
   async bouw() {
-    const gl = this.gl = this.doek.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' }); if (!gl) throw Error('geen webgl2');
+    const gl = this.gl = this.doek.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'low-power' }); if (!gl) throw Error('geen webgl2');
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic'); this.prog = Object.fromEntries(Object.entries({ terrein: [T.TERREIN_V, T.TERREIN_F], lucht: [T.VLAK_V, T.LUCHT_F], boom: [T.BOOM_V, T.BOOM_F], boomS: [T.BOOM_V, T.SCHIM_F], blokS: [T.BLOK_V, T.DIEP_F], blok: [T.BLOK_V, T.BLOK_F], kabel: [T.KABEL_V, T.KABEL_F], bak: [T.BAK_V, T.BLOK_F], diep: [T.TERREIN_V, T.DIEP_F], wolk: [T.VLAK_V, T.WOLK_F], plak: [T.VLAK_V, T.PLAK_F], vlok: [T.VLOK_V, T.VLOK_F] }).map(([k, v]) => [k, this.programma(...v)]));
     const [grof, land] = await Promise.all([laadPlaat('data/bos-wijd.png', BW / 2, BH / 2), laadPlaat('data/bos-fijn.png', KW, KH).catch(() => null)]);
     this.wijd = grof; this.land = land; this.grofHoog(); this.fijnHoog(); this.bosTex(); this.tex('ruis', gl.RGBA8, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, ruisPlaat(), { mip: true, wrap: gl.REPEAT });

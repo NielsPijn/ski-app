@@ -252,6 +252,10 @@ test('wolken: het beeld klopt met wat de webcam en de toppen zeggen', () => {
   const a = Z.maakWolken(droog, cam(true))(...daar); assert(bij(a, 1900) > .7, 'de webcam zit in de mist, dus daar hangt een wolk'); const b = Z.maakWolken(nat, cam(false))(...daar); assert(bij(b, 1800) < .3, 'de webcam is vrij, dus daar geen wolk'); assert(bij(Z.maakWolken(nat)(...daar), 1800) > .9);
   assert(bij(Z.maakWolken(null, cam(true))(...daar), 1900) > .7, 'ook zonder verwachting'); assert.equal(Z.maakWolken(null)(...daar), null); assert(bij(Z.maakWolken(nat, [], () => .05)(...daar), 1800) < .1, 'heldere lucht volgens het weerbericht: geen dek');
 });
+test('waar begint een piste: niet halverwege, ook niet als er even een andere piste tussen zit', () => {
+  const p = (id, a, b, no, len = 100, d = 'r') => ({ id, a, b, no, d, len, g: [] }), m = C.makeNet({ nodes: Array(9).fill([0, 0, 0]), lifts: [], walks: [{ a: 3, b: 4, len: 50 }], huts: [], trails: [p(0, 0, 1, '5'), p(1, 1, 2, '6'), p(2, 2, 3, '5'), p(3, 4, 5, '5'), p(4, 1, 5, '5', 100, 'b'), p(5, 5, 6, null), p(6, 7, 8, '5')] });
+  assert.deepEqual(C.begin(m), [0, 1, 4, 6]); const B = C.begin(net).map(i => net.trails[i]); assert(B.length > 57 && B.length < 90 && B.every(t => t.no), `${B.length} beginpunten`); log('beginpunten', B.length);
+});
 test('3D: schaduw van de bergen hetzelfde als in de rest van de app', () => {
   const { W, H, CS } = RASTER, t = new Terrain(), dem = t.dem = new Float32Array(W * H).map((_, i) => 1500 + 600 * Math.sin(i % W / 37) * Math.cos((i / W | 0) / 29)); t.top = 2100; let gelijk = 0, tot = 0;
   for (const f of [1, 4, 9, 14, 16]) { const s = sunPos(when('2026-12-27', f)), { L } = veeg(dem, W, H, CS, s, null, 8); for (let y = 90; y < H - 90; y += 7) for (let x = 90; x < W - 90; x += 7) { tot++; gelijk += L[y * W + x] > 127 === !t.blocked(x + .5, y + .5, s); } }

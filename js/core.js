@@ -33,6 +33,15 @@ export function makeNet(raw) {
   return { ...raw, out, inn };
 }
 
+// Waar begint een piste? Bij de stukken waar je van boven niet al op hetzelfde nummer zat. Loopt een nummer even over een andere piste, dan is het vervolg geen begin (tot 1 km terug, gekozen).
+export function begin(net) {
+  return net.trails.map((t, i) => i).filter(i => {
+    const t = net.trails[i]; if (!t.no) return false; const ver = new Map([[t.a, 0]]), rij = [t.a];
+    while (rij.length) { const n = rij.shift(), d = ver.get(n); for (const e of net.inn[n]) { if (e.t === 'l') continue; const u = e.t === 'p' && net.trails[e.i]; if (u && u !== t && u.no === t.no && u.d === t.d) return false; const k = d + (u || net.walks[e.i]).len; if (k < 1000 && k < (ver.get(e.a) ?? 1e9)) { ver.set(e.a, k); rij.push(e.a); } } }
+    return true;
+  });
+}
+
 // ---------- status van liften en pistes ----------
 const norm = s => s.toLowerCase().replace(/\(.*?\)/g, '').replace(/^\d+[a-z]?\s+/, '').replace(/\biii\b/, '3').replace(/\bii\b/, '2').replace(/\bi\b\s*$/, '1')
   .normalize('NFD').replace(/[^a-z0-9]/g, '');

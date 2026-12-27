@@ -3,8 +3,8 @@
 import { Berg, wereld } from './berg3d.js';
 const G = Math.PI / 180, klem = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, om = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 export const DICHTBIJ = 9500;                                                               // binnen deze afstand (m) kijk je naar één berg
-const TIK = 8000, DICHT = 110, VER = 27000, STIJL = [4 * G, 78 * G], RUST = 6e4;                          // hoe dichtbij en hoe ver (m), hoe plat en hoe steil, TIK: vanaf waar je pistes en liften kunt aantikken, en na hoeveel stilte de sneeuw en de stoeltjes stoppen (spaart de accu)
-const SCHERP = [[2, .7, 1000], [1.5, .55, 800], [1.25, .45, 550], [1, .35, 350]];              // punten per schermpunt voor de berg en voor de wolken, en tot hoe ver (m) alle bomen er staan. Is de telefoon te traag, dan een stap grover
+const TIK = 8000, DICHT = 110, VER = 27000, STIJL = [4 * G, 78 * G], RUST = 12e3, KALM = 48;              // hoe dichtbij en hoe ver (m), hoe plat en hoe steil, TIK: vanaf waar je pistes en liften kunt aantikken. Voor de accu: na 12 s zonder aanraking staan sneeuw, wolken en stoeltjes stil en wordt er niets meer getekend, en tot die tijd hooguit 20 keer per seconde
+const SCHERP = [[2, 1.5, .7, 1000], [1.5, 1.25, .55, 800], [1.25, 1, .45, 550], [1, 1, .35, 350]];      // punten per schermpunt als je stilstaat, als je beweegt en voor de wolken, en tot hoe ver (m) alle bomen er staan. Is de telefoon te traag, dan een stap grover
 
 export class Kaart3D {
   // tik: ({ soort, i }) bij een piste, lift of hut. keek: (kant of null) als je bij een andere kant van de berg uitkomt
@@ -79,7 +79,7 @@ export class Kaart3D {
     }
     if (p) this.vlieg({ x: klem(p[0], -10500, 10500), z: klem(p[2], -7000, 7000), d: c.d > TIK ? 4200 : Math.max(240, c.d * .5), h: c.h, p: klem(c.p, 18 * G, 50 * G) });
   }
-  // ---- namen. Elk: { p: [breedte, lengte], op: meters boven de grond, el, van, tot: tussen welke afstanden je hem ziet, altijd, kant }
+  // ---- namen. Elk: { p: [breedte, lengte], op: meters boven de grond, el, van, tot: tussen welke afstanden je hem ziet, altijd, kant, wijk: hoeveel punten hij omhoog of omlaag mag als het vol is }
   zetNamen(L) {
     this.laag.replaceChildren(...L.map(n => n.el)); this.namen = L.map(n => { const [x, z] = wereld(n.p); n.el.classList.add('n3'); n.el.style.visibility = 'hidden'; return { van: 0, tot: 1e9, op: 0, ...n, x, z, zie: false }; }); this.wek(true);
   }
@@ -90,7 +90,7 @@ export class Kaart3D {
         let zie = !!s && d >= n.van && d < n.tot && s[0] > 0 && s[0] < b.w && s[1] > 0 && s[1] < b.h && !(kant && n.kant === this.kant) && (kant || !this.B.verborgen([n.x, n.y + n.op + 6, n.z], b));
         if (zie) {
           n.w ??= n.el.firstChild.offsetWidth / 2 + 3; n.h ??= n.el.firstChild.offsetHeight / 2 + 2; n.rx = kant ? klem(s[0], n.w + 4, b.w - n.w - 4) - s[0] : 0; const x = s[0] + n.rx, vrij = dy => s[1] + dy > n.h && s[1] + dy < b.h - n.h && x > n.w - 6 && x < b.w - n.w + 6 && !vol.some(q => Math.abs(q[0] - x) < q[2] + n.w && Math.abs(q[1] - s[1] - dy) < q[3] + n.h);
-          n.dy = (kant ? [-26, -52, 0, -78, 26, -104, 52, 78, -130, 104, 130, 156, 182, 208] : [0]).find(vrij); if (n.dy == null) zie = false; else vol.push([x, s[1] + n.dy, n.w, n.h]);
+          n.dy = (kant ? [-26, -52, 0, -78, 26, -104, 52, 78, -130, 104, 130, 156, 182, 208] : n.wijk ?? [0]).find(vrij); if (n.dy == null) zie = false; else vol.push([x, s[1] + n.dy, n.w, n.h]);
         }
         if (zie !== n.zie) { n.zie = zie; n.el.style.visibility = zie ? '' : 'hidden'; }
       }
@@ -98,23 +98,25 @@ export class Kaart3D {
     }
   }
   opnieuwNamen() { for (const n of this.namen) n.w = n.h = null; this.geschikt = 0; this.wek(true); }
-  zetMij(p) { if (!this.ik) { this.ik = document.createElement('div'); this.ik.className = 'n3 ik'; this.ik.innerHTML = '<span></span>'; this.laag.append(this.ik); } [this.ikx, this.ikz] = wereld(p); this.wek(true); }
+  zetMij(p) { if (!this.ik) { this.ik = document.createElement('div'); this.ik.className = 'n3 ik'; this.ik.innerHTML = '<span></span>'; this.laag.append(this.ik); } [this.ikx, this.ikz] = wereld(p); if (this.aan) this.plaatsIk(); }
+  plaatsIk() { const B = this.B, s = B.scherm([this.ikx, B.hoogte(this.ikx, this.ikz) + 3, this.ikz]); this.ik.style.visibility = s ? '' : 'hidden'; if (s) this.ik.style.transform = `translate(${s[0]}px,${s[1]}px)`; }      // alleen het stipje schuift, de berg hoeft niet opnieuw
   // ---- de lus: alleen tekenen als er iets verandert of beweegt
-  wek(ook) { if (ook) this.B.vuil = true; else this.laatst = performance.now(); if (this.aan && !this.raf) { this.vorig = performance.now(); this.raf = requestAnimationFrame(this.lus); } }
+  wek(ook) { if (ook) this.B.vuil = true; else this.laatst = performance.now(); if (this.aan && !this.raf) { clearTimeout(this.pauze); this.pauze = 0; this.vorig = performance.now(); this.raf = requestAnimationFrame(this.lus); } }
   open() { if (this.aan) return; this.aan = true; this.laatst = performance.now(); this.B.vuil = true; this.wek(); }
-  uit() { this.aan = false; cancelAnimationFrame(this.raf); this.raf = 0; }
+  uit() { this.aan = false; cancelAnimationFrame(this.raf); clearTimeout(this.pauze); this.raf = this.pauze = 0; }
   lus(nu) {
-    this.raf = 0; if (!this.aan) return; const dt = Math.min(.1, Math.max(0, (nu - this.vorig) / 1000)), B = this.B; this.vorig = nu;
+    this.raf = 0; if (!this.aan) return; if (nu - (this.getekend ?? 0) < 10) { this.raf = requestAnimationFrame(this.lus); return; } const dt = Math.min(.1, Math.max(0, (nu - this.vorig) / 1000)), B = this.B; this.vorig = nu;
     if (this.vlucht) this.vliegen(dt); if (this.vaart) { B.cam.h += this.vaart * dt; this.vaart *= Math.exp(-3.2 * dt); if (Math.abs(this.vaart) < .03) this.vaart = null; B.vuil = true; }
-    const druk = this.vlucht || this.vaart || nu - this.laatst < 250, leeft = !this.stil && !document.hidden && nu - this.laatst < RUST && B.leeft();
-    if (leeft) this.klok += dt; if (B.vuil || B.wacht || leeft && (druk || nu - (this.getekend ?? 0) > 30)) {
-      this.meet(nu, druk || leeft); B.druk = druk; B.teken(this.klok); if (B.S?.oud) B.vuil = true; this.getekend = nu; const schik = nu - (this.geschikt ?? 0) > 140 || !druk; if (schik) { this.geschikt = nu; this.keuze(); } this.plaats(schik); this.kompas?.(B.cam.h, B.s);
-      if (this.ik) { const s = B.scherm([this.ikx, B.hoogte(this.ikx, this.ikz) + 3, this.ikz]); this.ik.style.visibility = s ? '' : 'hidden'; if (s) this.ik.style.transform = `translate(${s[0]}px,${s[1]}px)`; } this.naBeeld = 1;
+    const druk = this.vlucht || this.vaart || nu - this.laatst < 250, leeft = !this.stil && nu - this.laatst < RUST && B.leeft();
+    if (druk && B.vuil) this.bewoog = nu; const px = this.scherp(nu - (this.bewoog ?? -1e4) < 250); if (px !== B.px) { B.px = px; B.vuil = true; }       // bewegen mag iets grover, dat zie je niet. Sta je stil, dan één scherp beeld
+    const anders = B.vuil || !!B.wacht; if (leeft) this.klok += dt; if (anders || leeft && nu - (this.getekend ?? 0) > KALM - 8) { this.meet(nu, druk); B.druk = druk; B.teken(this.klok); if (B.S?.oud) B.vuil = true; this.getekend = nu; this.beelden = (this.beelden ?? 0) + 1; }
+    if (anders) { const schik = nu - (this.geschikt ?? 0) > 140 || !druk; if (schik) { this.geschikt = nu; this.keuze(); } this.plaats(schik); this.kompas?.(B.cam.h, B.s); if (this.ik) this.plaatsIk(); this.naBeeld = 1;
     } else if (this.naBeeld) { this.naBeeld = 0; this.geschikt = nu; this.keuze(); this.plaats(true); }
-    if (!druk && !this.vlucht) this.onderhoud(); if (druk || leeft || B.vuil || B.wacht || this.werk?.length) this.raf = requestAnimationFrame(this.lus);
+    if (!druk && !this.vlucht) this.onderhoud(); if (druk || B.vuil || B.wacht || this.naBeeld || this.werk?.length) this.raf = requestAnimationFrame(this.lus); else if (leeft) this.pauze = setTimeout(() => { this.pauze = 0; this.raf = requestAnimationFrame(this.lus); }, KALM);
   }
+  scherp(beweegt) { return Math.min(devicePixelRatio, SCHERP[this.stap][beweegt && !this.vastScherp ? 1 : 0]); }
   meet(nu, bezig) {                                                                           // gaat het te traag, dan een stap grover. Eén keer omlaag is genoeg voor deze keer, terug omhoog zou gaan flikkeren
-    const d = nu - (this.getekend ?? 0); if (this.vastScherp || !bezig || d > 400 || this.werk?.length) { this.trage = []; return; } (this.trage ??= []).push(d); if (this.trage.length < 24) return; const m = [...this.trage].sort((a, b) => a - b)[12]; this.trage = []; if (m > 45 && this.stap < SCHERP.length - 1) { const [p, w, b] = SCHERP[++this.stap]; this.B.px = Math.min(devicePixelRatio, p); this.B.fijnheid = w; this.B.bosver = b; }
+    const d = nu - (this.getekend ?? 0); if (this.vastScherp || !bezig || d > 400 || this.werk?.length) { this.trage = []; return; } (this.trage ??= []).push(d); if (this.trage.length < 24) return; const m = [...this.trage].sort((a, b) => a - b)[12]; this.trage = []; if (m > 45 && this.stap < SCHERP.length - 1) { const [, , w, b] = SCHERP[++this.stap]; this.B.fijnheid = w; this.B.bosver = b; }
   }
   keuze() { const c = this.B.cam, k = c.d > DICHTBIJ ? null : this.K.map(q => [Math.hypot(q.m[0] - c.x, q.m[2] - c.z), q.g]).sort((a, b) => a[0] - b[0])[0], g = k && k[0] < 3800 ? k[1] : null; if (g !== this.kant) { this.kant = g; this.keek?.(g); } }
   onderhoud() {                                                                              // sta je stil bij een berg, haal dan daar de fijne hoogtes op
