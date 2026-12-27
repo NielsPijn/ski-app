@@ -518,13 +518,29 @@ function vormen() {
   map.setMaxBounds(v === 'voor' ? L.latLngBounds(pano.bounds) : L.latLngBounds(BOUNDS).pad(.15)); $('map').classList.toggle('voor', v === 'voor'); thuis(); return true;
 }
 const opnieuw = () => { if (S.laag === 'drie') return drie && kijk3(); if (route) lijn(!kijk); if (kijk) map.setView(plek(kijk), 14, { animate: false }); };             // na het wisselen van kaart weer naar je route of hut
-function thuis() { const n = S.net.nodes[S.loc ? C.startOf(S.net, S.loc) : S.net.lifts.find(l => home().includes(l.s[0]) && l.ty !== 'sleep')?.s.at(-1) ?? home()[0]]; map.setView(plek([n[0], n[1]]), S.loc ? 14 : vorm === 'voor' ? 12 : 13, { animate: false }); }
+function thuis() { if (!S.loc) return naarG(null, false); const n = S.net.nodes[C.startOf(S.net, S.loc)]; map.setView(plek([n[0], n[1]]), 14, { animate: false }); }       // weet de app niet waar je bent, dan zie je het hele gebied
+// ---- met één tik naar een ander gebied, op elke laag. In 3D van ver staan de gebieden al op de kaart
+function naarG(G, animate = !matchMedia('(prefers-reduced-motion:reduce)').matches) {
+  const b = L.latLngBounds((G ? G.p.map(i => S.net.trails[i]) : S.net.trails).flatMap(t => t.k2 ?? t.g)), w = $('map').clientWidth * .08, lt = L.point(w, 134), rb = L.point(G ? w + 40 : w, 24);      // bovenaan en rechts staan knoppen
+  const z = Math.min(14.5, Math.max(G ? 13 : 11, map.getBoundsZoom(b, false, lt.add(rb)))), c = map.unproject(map.project(b.getCenter(), z).add(rb.subtract(lt).divideBy(2)), z);      // bij een gebied altijd dichtbij genoeg voor de liftnamen
+  animate ? map.flyTo(c, z, { duration: .8 }) : map.setView(c, z, { animate: false });
+}
+const hier2 = () => { if (map.getZoom() < 12.9) return null; const c = map.getCenter(), d = GG.map(G => { const p = plek(G.plek); return map.distance(c, p); }), i = d.indexOf(Math.min(...d)); return GG[i].g; };
+function gaBij() {                                                                            // de rij knoppen: waar ben je nu, en is hij nodig?
+  const e = $('ga'), d3 = S.laag === 'drie'; GG ??= B.maakGebieden(S.net); if (!e.firstChild) e.innerHTML = `<button data-ga="heel" aria-label="Hele gebied">Alles</button>${[...GG].sort((a, b) => b.plek[1] - a.plek[1]).map(G => `<button data-ga="${G.g}">${up(B.GEBIED[G.g].replace('Kant van ', ''))}</button>`).join('')}`;      // van links naar rechts zoals op de pistekaart
+  e.hidden = d3 && (!drie || drie.B.cam.d > ver3); if (e.hidden) return; const g = d3 ? kant3 : map ? hier2() : null; if (e.dataset.g === `${g}`) return; e.dataset.g = g;
+  for (const b of e.children) { const x = b.dataset.ga === `${g}`; b.setAttribute('aria-current', x); if (x) e.scrollTo({ left: b.offsetLeft - (e.clientWidth - b.offsetWidth) / 2 }); }      // je gebied in het midden, dus de buren zijn altijd één tik weg
+}
+$('ga').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const g = b.dataset.ga === 'heel' ? null : +b.dataset.ga;
+  if (S.laag !== 'drie') naarG(GG.find(G => G.g === g)); else if (drie) g == null ? drie.vlieg(drie.alles()) : drie.naarKant(g);
+});
 let dorpL = [], weerL = [];
 const COL = { b: '#1c66c9', r: '#d3122a', z: '#111' }, GRIJS = '#4a5663';                  // dicht is grijs, ook bij liften: rood is een piste
 const tip = () => { store.set('tik', 1); $('tip').hidden = true; };                          // wie één keer iets aantikte, weet het
 function initMap() {
-  map = L.map('map', { zoomControl: false, attributionControl: false, preferCanvas: true, minZoom: 11, maxZoom: 17 }); thuis(); L.control.zoom({ position: 'bottomright', zoomInTitle: 'Dichterbij', zoomOutTitle: 'Verder weg' }).addTo(map);
-  const z = () => { const k = map.getZoom(), c = $('map').classList; dikte(k); c.toggle('z13', k >= 13); c.toggle('z14', k >= 14); c.toggle('z15', k >= 15); }; map.on('zoomend', () => { z(); ruim(); });
+  map = L.map('map', { zoomControl: false, attributionControl: false, preferCanvas: true, minZoom: 11, maxZoom: 17, zoomSnap: 0 }); thuis(); L.control.zoom({ position: 'bottomright', zoomInTitle: 'Dichterbij', zoomOutTitle: 'Verder weg' }).addTo(map);
+  const z = () => { const k = map.getZoom(), c = $('map').classList; dikte(k); c.toggle('z13', k >= 13); c.toggle('z14', k >= 14); c.toggle('z15', k >= 15); }; map.on('zoomend', () => { z(); ruim(); }); map.on('moveend', gaBij);
   ren = L.canvas({ tolerance: 12 }); const best = {};                                    // alles op één tekenlaag: een tweede laag erbovenop vangt alle tikken af
   rand = L.polyline([], { renderer: ren, interactive: false, color: '#fff', opacity: .9 }).addTo(map);      // witte rand om de pistes, zodat ze loskomen van het bos
   S.net.trails.forEach((t, i) => { lines[i] = L.polyline(t.g, { renderer: ren, color: COL[t.d], weight: 4 }).on('click', () => { tip(); pisteSheet(i); }).addTo(map); const k = t.no + t.d; if (t.no && (!best[k] || best[k].len < t.len)) best[k] = t; });
@@ -558,7 +574,7 @@ function dikte(k) {                                                             
 function renderMap() {
   if (S.laag === 'drie' && !kan3d()) S.laag = 'voor'; const in3d = S.laag === 'drie'; for (const b of document.querySelectorAll('[data-laag]')) { b.setAttribute('aria-pressed', b.dataset.laag === S.laag); if (b.dataset.laag === 'drie') b.hidden = !kan3d(); }
   $('map').hidden = in3d; $('map3d').hidden = !in3d; $('kaart').classList.toggle('drie', in3d); $('uur').step = in3d ? 'any' : 1; if (!in3d) { drie?.uit(); if (morgen3) { morgen3 = false; follow = true; } frame = Math.round(frame); $('uur').value = frame; } $('tip').textContent = in3d ? 'Tik op een berg, draai met één vinger' : 'Tik op een piste, lift of hut'; $('tip').hidden = !!store.get(in3d ? 'tik3' : 'tik', 0);
-  if (in3d) return render3();
+  gaBij(); if (in3d) return render3();
   if (!map) initMap(); map.invalidateSize(); vormen();
   const toe = i => S.st.trail[i] === 'closed'; dikte(map.getZoom()); rand.setLatLngs(S.net.trails.filter((t, i) => !toe(i)).map(t => t.k2));      // wat dicht is, staat er dun en grijs bij: open pistes springen eruit
   S.net.trails.forEach((t, i) => { const x = toe(i); lines[i].setStyle({ color: x ? GRIJS : COL[t.d], dashArray: x ? '4 7' : null }); t.lab?.getElement()?.classList.toggle('dicht', x); });
@@ -593,11 +609,11 @@ async function zonOp() {                                                        
 }
 // ---------- de bergen in 3D (kaart3d.js) ----------
 // Draai om een berg heen en schuif met de tijd: zon en schaduw, wolken op hun hoogte, sneeuw waar en wanneer die valt. Dezelfde gegevens als de rest van de app, dus ook dezelfde gaten.
-let drieJob = null, kant3 = null, tekens3 = [], stand3 = ''; const stap3 = f => Math.round(f * 6) / 6;       // de schuif loopt hier per 5 minuten
+let ver3 = 0, drieJob = null, kant3 = null, tekens3 = [], stand3 = ''; const stap3 = f => Math.round(f * 6) / 6;       // de schuif loopt hier per 5 minuten
 let kan = null; const kan3d = () => { if (kan == null) try { const g = document.createElement('canvas').getContext('webgl2'); g?.getExtension('WEBGL_lose_context')?.loseContext(); kan = !!g; } catch { kan = false; } return kan; };
 const el = (k, html) => { const e = document.createElement('div'); e.className = k; e.innerHTML = html; return e; };
 function namen3() {
-  const N = [], best = {}, mid = g => g[g.length >> 1]; tekens3 = GG.map(G => { const e = el('kant', `<button data-kant="${G.g}"><span class="t"></span>${up(KANT(G.g))}</button>`); N.push({ p: G.plek, op: 120, kant: G.g, altijd: true, el: e }); return e.querySelector('.t'); });
+  const N = [], best = {}, mid = g => g[g.length >> 1]; tekens3 = GG.map(G => { const e = el('kant', `<button data-kant="${G.g}"><span class="t"></span>${up(KANT(G.g))}</button>`); N.push({ p: G.plek, op: 120, kant: G.g, van: ver3, el: e }); return e.querySelector('.t'); });
   for (const [nm, a] of Object.entries(S.net.base)) N.push({ p: [0, 1].map(k => a.reduce((s, n) => s + S.net.nodes[n][k], 0) / a.length), op: 40, tot: 9000, el: el('lab dorp', `<span>${esc(nm)}</span>`) });
   S.net.lifts.forEach((l, i) => { const a = l.g[0], b = l.g.at(-1); N.push({ p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], op: 16, tot: 8500, lift: i, el: el('lab lift', `<span>${esc(l.nm)}</span>`) }); });
   S.net.trails.forEach(t => { const k = t.no + t.d; if (t.no && (!best[k] || best[k].len < t.len)) best[k] = t; }); for (const t of Object.values(best)) N.push({ p: mid(t.g), op: 3, tot: 7500, piste: S.net.trails.indexOf(t), el: el('lab p', `<span style="background:${COL[t.d]};--k:${COL[t.d]}">${esc(t.no)}</span>`) });
@@ -609,10 +625,10 @@ function namen3() {
   drie.zetNamen(N);
 }
 const bouw3 = () => drieJob ??= (async () => {
-  GG ??= B.maakGebieden(S.net); await needTerrain(); if (!S.terrain.dem) throw Error('hoogtes'); const { Kaart3D, DICHTBIJ } = await import('./kaart3d.js'); $('map3d').querySelectorAll('canvas,.namen').forEach(e => e.remove());
-  const k = new Kaart3D($('map3d'), { net: S.net, terrain: S.terrain, kanten: GG, tik: x => { ({ piste: pisteSheet, lift: liftSheet, hut: hutSheet })[x.soort](x.i); }, keek: g => { kant3 = g; zin3(); } }); await k.start(); drie = k; namen3(); stand3 = '';
-  k.kompas = (h, s) => { $('roos').setAttribute('transform', `rotate(${(-h * 180 / Math.PI).toFixed(1)})`); $('zonroos').setAttribute('transform', `rotate(${(s.az * 180 / Math.PI).toFixed(1)})`); $('zonroos').style.display = s.alt > 0 ? '' : 'none'; const ver = k.B.cam.d > DICHTBIJ; $('over').hidden = ver; if (!ver && !$('tip').hidden) { $('tip').hidden = true; store.set('tik3', 1); } };
-  k.bezet = () => { const r = $('map3d').getBoundingClientRect(); return ['lagen', 'plek', 'tip', 'over', 'knop3'].map(i => $(i).getBoundingClientRect()).filter(q => q.width).map(q => [q.left - r.left + q.width / 2, q.top - r.top + q.height / 2, q.width / 2 + 3, q.height / 2 + 3]); };      // daar staan knoppen, dus geen namen
+  GG ??= B.maakGebieden(S.net); await needTerrain(); if (!S.terrain.dem) throw Error('hoogtes'); const { Kaart3D, DICHTBIJ } = await import('./kaart3d.js'); ver3 = DICHTBIJ; $('map3d').querySelectorAll('canvas,.namen').forEach(e => e.remove());
+  const k = new Kaart3D($('map3d'), { net: S.net, terrain: S.terrain, kanten: GG, tik: x => { ({ piste: pisteSheet, lift: liftSheet, hut: hutSheet })[x.soort](x.i); }, keek: g => { kant3 = g; zin3(); gaBij(); } }); await k.start(); drie = k; namen3(); stand3 = '';
+  k.kompas = (h, s) => { $('roos').setAttribute('transform', `rotate(${(-h * 180 / Math.PI).toFixed(1)})`); $('zonroos').setAttribute('transform', `rotate(${(s.az * 180 / Math.PI).toFixed(1)})`); $('zonroos').style.display = s.alt > 0 ? '' : 'none'; const ver = k.B.cam.d > DICHTBIJ; if ($('ga').hidden !== ver) gaBij(); if (!ver && !$('tip').hidden) { $('tip').hidden = true; store.set('tik3', 1); } };
+  k.bezet = () => { const r = $('map3d').getBoundingClientRect(); return ['lagen', 'plek', 'tip', 'ga', 'knop3'].map(i => $(i).getBoundingClientRect()).filter(q => q.width).map(q => [q.left - r.left + q.width / 2, q.top - r.top + q.height / 2, q.width / 2 + 3, q.height / 2 + 3]); };      // daar staan knoppen, dus geen namen
   k.kwijt = () => { if (Date.now() - gebouwd < 1e4) { kan = false; S.err.drie = 1; } if (!document.hidden && S.tab === 'kaart' && S.laag === 'drie') renderMap(); }; const gebouwd = Date.now();      // de telefoon gooide de tekening weg: opnieuw. Gebeurt dat meteen weer, dan kan hij het niet aan en komt de pistekaart terug
   if (param.has('test')) k.vastScherp = true; return k;
 })().catch(e => { drieJob = null; drie = null; throw e; });
@@ -650,7 +666,7 @@ function zinNu3() {                                                             
   const x = X[kant3], c = x.wolk, n = l[kant3], zon = l[kant3]?.nevel >= .5 && x.mist == null || x.mist ? 'geen zon' : c > .8 ? 'bewolkt' : x.geo == null ? 'zon nog niet berekend' : x.geo < .05 ? 'pistes in de schaduw' : `${x.geo > .975 ? 'alle pistes' : `${Math.max(5, Math.round(x.geo * 20) * 5)}% van de pistes`} in de zon${c == null ? ' bij een heldere lucht' : c > .4 ? ', met wolken ertussen' : ''}`, bui = !n || n.val == null ? '' : n.val < Z.ZICHT.vlok ? '' : n.nat >= .5 ? 'Het regent' : `Het sneeuwt${n.lim >= Z.ZICHT.dal ? `, onder ${meter(n.lim)} regen` : ''}`;
   const k = w.cam && w.cam.w > .5 && afst(G.plek, MOZART) < 5 ? `webcam ${hm(w.cam.x.m)}` : w.weer ? 'weerbericht' : ''; $('lucht').innerHTML = `<b>${up(KANT(G.g))}</b>: ${[bui && zon !== 'geen zon' && c <= .8 ? '' : zon, bui, wolkZin(G, n)].filter(Boolean).join('. ')}`; if (k) $('lucht').insertAdjacentHTML('beforeend', `<span class="smal"> (${k})</span>`); $('bron3').textContent = k;
 }
-$('map3d').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !drie) return; if (b.dataset.kant) drie.naarKant(+b.dataset.kant); else ({ over: () => drie.vlieg(drie.alles()), rond: () => drie.draai(), dichter: () => drie.zoom(.6), verder: () => drie.zoom(1.65) })[b.id]?.(); });
+$('map3d').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !drie) return; if (b.dataset.kant) drie.naarKant(+b.dataset.kant); else ({ rond: () => drie.draai(), dichter: () => drie.zoom(.6), verder: () => drie.zoom(1.65) })[b.id]?.(); });
 function ownButtons(cur) {                                                                    // wat jij op het bord ziet, gaat voor. Weet de app niets, dan kun je allebei kiezen
   const k = (v, t) => `<button data-own="${v}">${t}</button>`;
   return !draait() ? '' : `<div class="rij vast">${cur === 'unknown' ? k('open', 'Hij is open') + k('closed', 'Hij is dicht') : cur === 'closed' ? k('open', 'Klopt niet: hij is open') : k('closed', 'Klopt niet: hij is dicht')}</div>`;

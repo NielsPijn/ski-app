@@ -4,6 +4,8 @@ import { Berg, wereld } from './berg3d.js';
 const G = Math.PI / 180, klem = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, om = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 export const DICHTBIJ = 9500;                                                               // binnen deze afstand (m) kijk je naar één berg
 const TIK = 8000, DICHT = 110, VER = 27000, STIJL = [4 * G, 78 * G], RUST = 12e3, KALM = 48;              // hoe dichtbij en hoe ver (m), hoe plat en hoe steil, TIK: vanaf waar je pistes en liften kunt aantikken. Voor de accu: na 12 s zonder aanraking staan sneeuw, wolken en stoeltjes stil en wordt er niets meer getekend, en tot die tijd hooguit 20 keer per seconde
+// Hoe het aanvoelt (gekozen, december 2026: het ging te snel). DRAAI: graden per schermbreedte. NALOOP: hoe hard hij na een veeg nog mag draaien (rad/s) en hoe snel dat stopt, samen hooguit 11 graden. SLEEP: hooguit zoveel keer zo snel als je vingers, ook vlak onder de horizon. KNIJP: 1 is precies je vingers. TWIST: pas vanaf deze hoek (rad) draaien twee vingers de berg
+const DRAAI = 105 * G, NALOOP = [1.2, 6], SLEEP = 1.3, KNIJP = .8, TWIST = .28;
 const SCHERP = [[2, 1.5, .7, 1000], [1.5, 1.25, .55, 800], [1.25, 1, .45, 550], [1, 1, .35, 350]];      // punten per schermpunt als je stilstaat, als je beweegt en voor de wolken, en tot hoe ver (m) alle bomen er staan. Is de telefoon te traag, dan een stap grover
 
 export class Kaart3D {
@@ -52,22 +54,25 @@ export class Kaart3D {
     D.addEventListener('pointerdown', e => { D.setPointerCapture?.(e.pointerId); this.muis = e.pointerType === 'mouse' && (e.button === 2 || e.shiftKey); F.set(e.pointerId, pt(e)); raak = null; tik = F.size === 1 && !this.muis ? { p: pt(e), t: e.timeStamp } : null; this.vlucht = this.vaart = null; begin(); this.wek(); });
     D.addEventListener('pointermove', e => {
       if (!F.has(e.pointerId) || !g) return; const p = pt(e); if (tik && Math.hypot(p[0] - tik.p[0], p[1] - tik.p[1]) > 9) { tik = null; g.p = p; } F.set(e.pointerId, p); if (tik) return; const c = B.cam;
-      if (g.n === 1 && !g.schuif) { const dx = p[0] - g.p[0], dy = p[1] - g.p[1], dt = Math.max(8, e.timeStamp - (g.t ?? 0)), s = Math.PI / Math.min(520, this.vak.clientWidth); c.h += dx * s; c.p = klem(c.p + dy * s * .6, ...STIJL); g.v = mix(g.v ?? 0, dx * s / dt * 1000, .5); g.p = p; g.t = e.timeStamp; }
-      else if (g.n === 1) this.schuif(g.anker, p);
-      else { const [q, r] = [...F.values()], m = [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1, a = Math.atan2(r[1] - q[1], r[0] - q[0]), da = om(a - g.a); this.schuif(g.anker, m); this.dichter(g.anker, g.l / l); g.dr += da; if (Math.abs(g.dr) > .16 || g.los) { g.los = true; this.rond(g.anker, -da); } g.l = l; g.a = a; g.m = m; }
+      if (g.n === 1 && !g.schuif) { const dx = p[0] - g.p[0], dy = p[1] - g.p[1], dt = Math.max(8, e.timeStamp - (g.t ?? 0)), s = DRAAI / Math.min(520, this.vak.clientWidth); c.h += dx * s; c.p = klem(c.p + dy * s * .7, ...STIJL); g.v = mix(g.v ?? 0, dx * s / dt * 1000, .5); g.p = p; g.t = e.timeStamp; }
+      else if (g.n === 1) { if (!this.schuif(g.anker, p, g.p)) g.anker = this.anker(p); g.p = p; }
+      else { const [q, r] = [...F.values()], m = [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1, a = Math.atan2(r[1] - q[1], r[0] - q[0]), da = om(a - g.a); if (!this.schuif(g.anker, m, g.m)) g.anker = this.anker(m); this.dichter(g.anker, (g.l / l) ** KNIJP); g.dr += da; if (Math.abs(g.dr) > TWIST || g.los) { g.los = true; this.rond(g.anker, -da); } g.l = l; g.a = a; g.m = m; }
       B.vuil = true; this.wek();
     });
-    const op = e => { if (!F.delete(e.pointerId)) return; if (e.type === 'pointerup' && tik && e.timeStamp - tik.t < 600) { raak = tik.p; tik = null; g = null; return; } if (g?.n === 1 && !g.schuif && Math.abs(g.v ?? 0) > .25 && e.timeStamp - g.t < 60 && !this.stil) this.vaart = klem(g.v, -4, 4); else if (g && (g.n > 1 || g.schuif) && !F.size) this.vast(); tik = null; begin(); this.wek(); };
+    const op = e => { if (!F.delete(e.pointerId)) return; if (e.type === 'pointerup' && tik && e.timeStamp - tik.t < 600) { raak = tik.p; tik = null; g = null; return; } if (g?.n === 1 && !g.schuif && Math.abs(g.v ?? 0) > .25 && e.timeStamp - g.t < 60 && !this.stil) this.vaart = klem(g.v, -NALOOP[0], NALOOP[0]); else if (g && (g.n > 1 || g.schuif)) this.vast(); tik = null; if (g?.n > 1 && F.size === 1) g = null; else begin(); this.wek(); };      // laat je na het knijpen één vinger liggen, dan doet die niets meer: anders draait de berg nog een stuk weg
     D.addEventListener('click', () => { const p = raak; raak = null; if (p) this.raak(...p); });      // pas bij click: ging het blad al bij pointerup open, dan sloot deze click het meteen weer
     D.addEventListener('pointerup', op); D.addEventListener('pointercancel', op); D.addEventListener('contextmenu', e => e.preventDefault()); D.addEventListener('gesturestart', e => e.preventDefault());
     D.addEventListener('wheel', e => { e.preventDefault(); this.vlucht = null; B.cam.y ??= B.hoogte(B.cam.x, B.cam.z); this.dichter(this.anker(pt(e)), Math.exp(klem(e.deltaY, -120, 120) * .0022)); this.vast(); B.vuil = true; this.wek(); }, { passive: false });
   }
   anker(p) { const b = this.B.blik(), r = this.B.straal(...p, b), a = this.B.prik(...p, b), m = 2.5 * this.B.cam.d; return a && Math.hypot(a[0] - b.oog[0], a[1] - b.oog[1], a[2] - b.oog[2]) < m ? a : b.oog.map((v, i) => v + r[i] * m); }
-  schuif(a, p) { const b = this.B.blik(), r = this.B.straal(...p, b), t = (a[1] - b.oog[1]) / r[1], c = this.B.cam; if (!(t > 0) || t > 6 * c.d) return; this.binnen(c.x + a[0] - b.oog[0] - r[0] * t, c.z + a[2] - b.oog[2] - r[2] * t); }          // de berg blijft onder je vingers
+  schuif(a, p, v) {                                                                          // de berg blijft onder je vingers, tenzij hij dan te hard zou gaan: dan geeft dit false, en pak je hem daar opnieuw vast
+    const b = this.B.blik(), r = this.B.straal(...p, b), c = this.B.cam, o = b.oog, m = 2 * c.d * b.t / b.h, X = p[0] - v[0], Y = p[1] - v[1], n = Math.hypot(b.f[0], b.f[2]) || 1, onder = a[1] < o[1] && r[1] < -.02, t = onder ? (a[1] - o[1]) / r[1] : 0;      // m: meters per punt in het midden van je scherm
+    const [x, z] = onder ? [a[0] - o[0] - r[0] * t, a[2] - o[2] - r[2] * t] : [-X * b.r[0] + Y * b.f[0] / n, -X * b.r[2] + Y * b.f[2] / n].map(q => q * m), l = Math.hypot(x, z), top = SLEEP * m * Math.hypot(X, Y) + m / 2, k = l > top ? top / l : 1; this.binnen(c.x + x * k, c.z + z * k); return onder && k === 1;
+  }
   dichter(a, k) { const c = this.B.cam; k = klem(c.d * k, DICHT, VER) / c.d; c.d *= k; c.y = mix(a[1], c.y, k); this.binnen(mix(a[0], c.x, k), mix(a[2], c.z, k)); }
   rond(a, h) { const c = this.B.cam, s = Math.sin(h), k = Math.cos(h), x = c.x - a[0], z = c.z - a[2]; c.h += h; this.binnen(a[0] + x * k - z * s, a[2] + x * s + z * k); }
   binnen(x, z) { const c = this.B.cam; c.x = klem(x, -10500, 10500); c.z = klem(z, -7000, 7000); }
-  vast() { const b = this.B.blik(), h = this.B.prik(b.w / 2, b.h / 2, b), c = this.B.cam; if (!h) return; const v = h.map((a, i) => a - b.oog[i]), d = Math.hypot(...v); if (d < DICHT * .8 || d > VER * 1.2) return; this.B.cam = { x: h[0], y: h[1], z: h[2], d, h: Math.atan2(v[0], -v[2]), p: klem(Math.asin(-v[1] / d), ...STIJL) }; }   // het midden van je scherm wordt het punt waar je omheen draait
+  vast() { const b = this.B.blik(), h = this.B.prik(b.w / 2, b.h / 2, b), c = this.B.cam; if (!h) return; const v = h.map((a, i) => a - b.oog[i]), d = Math.hypot(...v); if (d < DICHT * .8 || d > VER * 1.2) return; this.B.cam = { x: h[0], y: h[1], z: h[2], d, h: c.h + om(Math.atan2(v[0], -v[2]) - c.h), p: klem(Math.asin(-v[1] / d), ...STIJL) }; }   // het midden van je scherm wordt het punt waar je omheen draait
   raak(x, y) {                                                                               // wat ligt er onder je vinger? Van ver breng je de berg dichterbij, van dichtbij gaat een piste, lift of hut open
     const B = this.B, b = B.blik(), c = B.cam, p = B.prik(x, y, b);
     if (c.d < TIK) {
@@ -106,7 +111,7 @@ export class Kaart3D {
   uit() { this.aan = false; cancelAnimationFrame(this.raf); clearTimeout(this.pauze); this.raf = this.pauze = 0; }
   lus(nu) {
     this.raf = 0; if (!this.aan) return; if (nu - (this.getekend ?? 0) < 10) { this.raf = requestAnimationFrame(this.lus); return; } const dt = Math.min(.1, Math.max(0, (nu - this.vorig) / 1000)), B = this.B; this.vorig = nu;
-    if (this.vlucht) this.vliegen(dt); if (this.vaart) { B.cam.h += this.vaart * dt; this.vaart *= Math.exp(-3.2 * dt); if (Math.abs(this.vaart) < .03) this.vaart = null; B.vuil = true; }
+    if (this.vlucht) this.vliegen(dt); if (this.vaart) { const e = Math.exp(-NALOOP[1] * dt); B.cam.h += this.vaart * (1 - e) / NALOOP[1]; this.vaart *= e; if (Math.abs(this.vaart) < .03) this.vaart = null; B.vuil = true; }
     const druk = this.vlucht || this.vaart || nu - this.laatst < 250, leeft = !this.stil && nu - this.laatst < RUST && B.leeft();
     if (druk && B.vuil) this.bewoog = nu; const px = this.scherp(nu - (this.bewoog ?? -1e4) < 250); if (px !== B.px) { B.px = px; B.vuil = true; }       // bewegen mag iets grover, dat zie je niet. Sta je stil, dan één scherp beeld
     const anders = B.vuil || !!B.wacht; if (leeft) this.klok += dt; if (anders || leeft && nu - (this.getekend ?? 0) > KALM - 8) { this.meet(nu, druk); B.druk = druk; B.teken(this.klok); if (B.S?.oud) B.vuil = true; this.getekend = nu; this.beelden = (this.beelden ?? 0) + 1; }
