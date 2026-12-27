@@ -320,7 +320,7 @@ const buiBij = o => buiZin(o.G.g, Math.min(EIND - 15, Math.max(480, o.t0 ?? S.no
 // Hoe ligt de sneeuw? Altijd als inschatting gezegd, tenzij jij het doorgaf
 const hoogte = m => `${String(m).replace(/^(\d)(\d{3})$/, '$1.$2')} m`, KORT = { ...Sn.WOORD, strak: 'strak', nat: 'nat' };
 const ligt2 = (s, W, w = '') => s.grens ? `boven${W === KORT ? '' : ` ongeveer ${hoogte(s.grens)}`} ${w}${W[s.boven]}. Lager ${W[s.onder]}` : s.ook ? `${w}wisselend: ${W[s.k]}, of ${W[s.ook]}` : w + W[s.k];
-const sneeuwTekst = (s, dan) => `${s.jij != null ? `Volgens jou om ${hm(s.jij)}: ${ligt2(s, Sn.WOORD)}` : up(ligt2(s, Sn.WOORD, 'waarschijnlijk '))}${s.k === 'vers' && s.vers >= 1 ? ` (${cm(s.vers)} in 24 uur)` : ''}${dan && s.jij == null ? `. Vanaf ongeveer ${hm(dan.t)} vooral ${Sn.WOORD[dan.k]}` : ''}`;
+const sneeuwTekst = (s, dan) => `${s.jij != null ? `Volgens jou om ${hm(s.jij)}: ${ligt2(s, Sn.WOORD)}` : up(ligt2(s, Sn.WOORD, 'waarschijnlijk '))}${s.k === 'vers' && s.vers >= 1 ? ` (${cm(s.vers)} in 24 uur)` : ''}${dan && s.jij == null && ![s.boven, s.onder, s.ook].includes(dan.k) ? `. Vanaf ongeveer ${hm(dan.t)} vooral ${Sn.WOORD[dan.k]}` : ''}`;
 function bultZin(o) { const b = o.sneeuw?.bult >= .25 ? 0 : o.dan?.bult; return b == null ? '' : b ? `Vanaf ongeveer ${hm(b)} kans op bulten` : 'Kans op bulten op de steilere pistes'; }
 function waaromSneeuw(G) {
   const D = reeksNu(), nu = middernacht() + S.now.min * 6e4, w = D && Sn.oorzaak(D, snP, G.g, G.ele, nu); if (!w) return ''; const H = hoogte(Math.round(G.ele / 50) * 50);
@@ -341,7 +341,7 @@ function redenen(o, alles) {                                                    
 }
 function kort(o) {                                                                             // één regel: zon als die er is, en anders wat het verschil maakt
   const z = zonZin(o); if (z[0] !== 'wolk' || o.mist) return z; const w = o.stoot >= B.WEEG.hard && o.luw != null ? o.luw >= .55 ? 'grotendeels uit de wind' : o.luw <= .3 ? 'vol in de wind' : 'deels uit de wind' : '';
-  const r = [o.neer >= B.WEEG.sneeuwt ? o.nat ? 'nat' : o.bos >= .5 ? 'sneeuwval, veel bos' : 'sneeuwval' : o.nevel >= .5 && o.mist == null ? 'waarschijnlijk in de wolken' : o.wolk == null || o.wolk > .8 ? 'bewolkt' : 'veel wolken, af en toe zon', w, o.voelt != null && o.voelt <= -10 ? `voelt als ${graad(o.voelt)}` : ''].filter(Boolean); return [r[0].startsWith('sneeuw') ? 'sneeuw' : 'wolk', up(r.join(', '))];
+  const r = [o.neer >= B.WEEG.sneeuwt ? o.nat ? 'regen of natte sneeuw' : o.bos >= .5 ? 'sneeuwval, veel bos' : 'sneeuwval' : o.nevel >= .5 && o.mist == null ? 'waarschijnlijk in de wolken' : o.wolk == null || o.wolk > .8 ? 'bewolkt' : 'veel wolken, af en toe zon', w, o.voelt != null && o.voelt <= -10 ? `voelt als ${graad(o.voelt)}` : ''].filter(Boolean); return [r[0].startsWith('sneeuw') ? 'sneeuw' : 'wolk', up(r.join(', '))];
 }
 const hemel = o => !o || o.geo == null && o.wolk == null ? 'onbekend' : o.mist ? 'mist' : o.neer >= B.WEEG.sneeuwt ? 'sneeuw' : o.mist == null && o.nevel >= .5 ? 'mist' : o.wolk == null ? 'onbekend' : o.wolk > .8 ? 'wolk' : o.geo < .15 ? 'schaduw' : o.wolk > .4 ? 'half' : 'zon';   // de kleur bovenaan volgt wat we weten
 const held = (k, html) => `<header class="held ${k}">${html}<svg class="berg" aria-hidden="true"><use href="#i-berg"/></svg></header>`;
