@@ -26,7 +26,7 @@ button.hoofd,button[aria-pressed=true]{background:var(--ink)!important;color:var
 .keus.tik{grid-template-columns:repeat(3,1fr)}.keus.tik button{min-height:52px;font-size:16px}
 .keus.drie{grid-template-columns:repeat(3,1fr)}.keus.drie button{gap:6px;padding:10px 4px;font-size:16px}
 
-.kop{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}.kop p{margin:0}.kop h1{font-size:20px;letter-spacing:-.01em}.kop button{background:var(--glas)}
+.kop{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}.kop p{margin:0}.kop h1{font-size:20px;letter-spacing:-.01em}.kop button{background:var(--glas)}.knopjes{display:flex;gap:8px;flex:none}.knopjes [data-gps]{width:50px;padding:0;display:grid;place-items:center}.knopjes [aria-busy=true]{opacity:.5}
 .blok{margin:0 0 20px}.kaartje{position:relative;padding:15px 34px 15px 0;border-top:1px solid var(--line)}.kopje+.kaartje{border-top:0;padding-top:6px}.kaartje h2{font-size:19px}.kaartje>.mut{margin:7px 0 0}.kaartje ul.f{margin-top:5px}details{border-top:1px solid var(--line)}details+details{border-bottom:1px solid var(--line)}
 .kaartje .neem{position:absolute;inset:0 -8px;width:auto;min-height:0;padding:0 4px;background:none;justify-content:flex-end;color:var(--mut)}.kaartje .rij,.blok .rij:last-child{margin-bottom:0}.blok>:first-child,.meld p:first-child{margin-top:0}.blok>:last-child{margin-bottom:0}
 .nrs{display:flex;flex-wrap:wrap;gap:6px 11px;align-items:center}.nrs>span{display:flex;flex-wrap:wrap;gap:5px}.nrs h1,.nrs h2{flex:1 1 55%}

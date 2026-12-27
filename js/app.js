@@ -412,8 +412,8 @@ function renderNu() {
   }
   const L = S.loc, start = C.startOf(net, L), c = ctx(), T = S.now.min;
   const where = L.kind === 'lift' ? [S.now.live ? 'Je zit in' : 'Vanaf', net.lifts[L.i].nm] : L.kind === 'piste' ? ['Je bent op piste', `${net.trails[L.i].no} ${naam(net.trails[L.i])}`] : ['Je bent bij', L.nm];
-  const sure = L.manual ? '' : L.sure ? '<p class="mut">Herkend met gps</p>' : '<p class="mut">Weet ik niet zeker. Klopt het niet? Tik je lift aan:</p>';
-  const kop = `<div class="kop"><div><p class="mut">${where[0]}</p><h1>${esc(where[1])}</h1>${sure}</div><button data-kies>Wijzig</button></div>`; let h = extra;
+  const om = L.om == null ? '' : ` om ${hm(L.om)}`, sure = watch != null ? '<p class="mut">Je plek zoeken…</p>' : ['geen', 'geweigerd', 'ver'].includes(S.gps) ? gpsNote() : L.manual ? '' : L.sure ? `<p class="mut">Herkend met gps${om}</p>` : `<p class="mut">Gps${om}, niet zeker. Klopt het niet? Tik je lift aan:</p>`;
+  const kop = `<div class="kop"><div><p class="mut">${where[0]}</p><h1>${esc(where[1])}</h1>${sure}</div><div class="knopjes"><button data-gps aria-label="Zoek mijn plek met gps" aria-busy="${watch != null}">${ic('plek')}</button><button data-kies>Wijzig</button></div></div>`; let h = extra;
   if (!L.manual && !L.sure) h = `<div class="rij">${S.near.filter(i => !(L.kind === 'lift' && i === L.i)).slice(0, 3).map(liftBtn).join('')}</div>` + h;
   const nb = bui => nuBlok(true, !!S.run || S.doel != null, bui);
   if (S.doel != null && !S.run) { const w = homePath(start), d = doelBlok(start, kop, (w && w.late - T < C.RULES.warn && needsLift(start) ? meld(getGoing(w), 'klok') : '') + h); if (d) { el.innerHTML = d + nb() + standLine(); return; } }
@@ -469,13 +469,13 @@ function nuBlok(weer = true, lucht = true, bui = true) {                        
 const VRAAG = () => S.now.live ? 'In welke lift zit je?' : 'Vanaf welke lift?', merk = i => ({ closed: vers(S.net.lifts[i].k) ? 'dicht' : 'was dicht', unknown: 'onbekend' })[S.st.lift[i]] || '';   // alleen wat afwijkt krijgt een woord
 const liftRij = i => `<button data-lift="${i}">${ic('lift')}${esc(S.net.lifts[i].nm)}${merk(i) ? `<span class="${S.st.lift[i] === 'closed' ? 'dicht' : ''}">${merk(i)}</span>` : ic('verder')}</button>`;
 const liftBtn = i => `<button data-lift="${i}">${esc(S.net.lifts[i].nm)}${S.st.lift[i] === 'closed' ? ` (${merk(i)})` : ''}</button>`;
-const gpsNote = () => S.gps === 'geweigerd' ? '<p class="mut">Je iPhone geeft de locatie niet door. Zet die aan bij Instellingen, Privacy, Locatievoorzieningen. Of tik je lift aan.</p>' : S.gps === 'ver' ? '<p class="mut">Je bent niet in het skigebied. Kies een lift om te proberen.</p>' : '';
+const gpsNote = () => S.gps === 'geweigerd' ? '<p class="mut">Je iPhone geeft de locatie niet door. Zet die aan bij Instellingen, Privacy, Locatievoorzieningen. Of tik je lift aan.</p>' : S.gps === 'geen' ? '<p class="mut">Geen gps-signaal gevonden. Probeer het zo nog eens, of tik je lift aan.</p>' : S.gps === 'ver' ? '<p class="mut">Je bent niet in het skigebied. Kies een lift om te proberen.</p>' : '';
 function standLine() {
   const a = at(S.files[0]?.fetched_at), w = S.wxAt ? weerVan() : null;
   const lucht = weather(1350, S.now.min);
   return `<div class="stand"><p>${a ? `Liftstand van ${a}${S.err.status && S.files[0] !== S.of ? ', vernieuwen lukte niet' : ''}.` : S.err.status ? 'Liftstand niet geladen: ik weet niet wat open is.' : 'Liftstand laden…'} ${lucht?.T != null ? `Weer van ${w}: ${Math.round(lucht.cloud * 100)}% bewolkt.` : S.wx || S.err.weer ? camera() ? 'Geen weerbericht, wel de webcam.' : 'Geen weerbericht, dus de zon is zonder wolken gerekend.' : ''}</p><p id="laad">${S.load || (S.err.zon ? 'Zonkaart niet geladen, probeer het met wifi.' : '')}</p></div>`;
 }
-function pickLift(i, back) { S.loc = { kind: 'lift', i, manual: Date.now(), sure: true, back }; S.run = null; S.more = false; closeSheet(); show('nu'); window.scrollTo(0, 0); }
+function pickLift(i, back) { gpsUit(); if (S.gps !== 'aan') S.gps = 'uit'; S.loc = { kind: 'lift', i, manual: Date.now(), sure: true, back }; S.run = null; S.more = false; closeSheet(); show('nu'); window.scrollTo(0, 0); }
 const STAP = ['Tik in Safari op Deel, het vierkant met de pijl omhoog. Zie je dat niet? Tik dan eerst op de drie puntjes.', 'Kies <b>Zet op beginscherm</b>.', 'Open Pistewijs één keer vanaf je beginscherm terwijl je internet hebt. Daarna werkt hij ook zonder bereik.'];
 const stappen = () => `<ol class="stap">${STAP.map(x => `<li><span>${x}</span></li>`).join('')}</ol>`;
 function chooser() {
@@ -621,7 +621,7 @@ function renderMap() {
   S.net.lifts.forEach((l, i) => { const s = S.st.lift[i]; liftL[i].setStyle({ color: s === 'closed' ? GRIJS : s === 'open' ? '#111' : '#69707a', dashArray: s === 'open' ? null : s === 'closed' ? '4 7' : '6 7' }); const c = l.lab.getElement()?.classList; c?.toggle('dicht', s === 'closed'); c?.toggle('hier', S.loc?.kind === 'lift' && S.loc.i === i); }); ruim();
   if (hlL) hlL.remove(), hlL = null;
   const nieuw = !!S.hl; if (nieuw) route = S.hl, S.hl = null; if (route) lijn(nieuw);
-  const p = S.fixes.at(-1); if (p) { me ??= L.circleMarker([p.lat, p.lon], { renderer: ren, interactive: false, radius: 10, color: '#fff', weight: 3, fillColor: '#0a7d3b', fillOpacity: 1 }).addTo(map); me.setLatLng(plek([p.lat, p.lon])).bringToFront(); }
+  const p = mijnPlek(); if (!p && me) { me.remove(); me = null; } if (p) { me ??= L.circleMarker([p.lat, p.lon], { renderer: ren, interactive: false, radius: 10, color: '#fff', weight: 3, fillColor: '#0a7d3b', fillOpacity: 1 }).addTo(map); me.setLatLng(plek([p.lat, p.lon])).bringToFront(); }
   return zonOp();
 }
 function lijn(inBeeld) {                                                                      // de gekozen route blijft staan tot je de kaart zelf weer opent
@@ -680,7 +680,7 @@ async function render3() {
   if (S.laag !== 'drie' || S.tab !== 'kaart') return; $('laad3').hidden = true;
   const P = new Set(route?.filter(e => e.t === 'p').map(e => e.i)), Q = new Set(route?.filter(e => e.t === 'l').map(e => e.i)), k = [S.st.trail, S.st.lift, [...P], [...Q], S.net.lifts.map(l => +vers(l.k)), S.loc?.kind === 'lift' && S.loc.i].join('|');
   if (k !== stand3) { stand3 = k; drie.B.stand({ dicht: i => S.st.trail[i] === 'closed', kies: i => P.has(i), lift: i => S.st.lift[i], kiesLift: i => Q.has(i), draait: i => S.st.lift[i] === 'open' && vers(S.net.lifts[i].k) }); for (const n of drie.namen) if (n.piste != null) n.el.classList.toggle('dicht', S.st.trail[n.piste] === 'closed'); else if (n.lift != null) { n.el.classList.toggle('dicht', S.st.lift[n.lift] === 'closed'); n.el.classList.toggle('hier', S.loc?.kind === 'lift' && S.loc.i === n.lift); } const weg = n => n.piste != null && S.st.trail[n.piste] === 'closed'; drie.namen.sort((a, b) => weg(a) - weg(b)); }      // stoeltjes bewegen alleen als de lift volgens de stand van vandaag open is
-  const p = S.fixes.at(-1); if (p) drie.zetMij([p.lat, p.lon]); if (!$('blad').open) drie.open(); if (eerst || nieuw) kijk3(eerst ? 0 : undefined); weer3(); loadLadder().then(n => { if (n) weer3(); });
+  const p = mijnPlek(); if (p) drie.zetMij([p.lat, p.lon]); else { drie.ik?.remove(); drie.ik = null; } if (!$('blad').open) drie.open(); if (eerst || nieuw) kijk3(eerst ? 0 : undefined); weer3(); loadLadder().then(n => { if (n) weer3(); });
 }
 let nu3 = null, morgen3 = false;                                                             // morgen3: op de 3D-kaart naar morgen kijken. Dan rekent alles zoals 's avonds: een vooruitblik, zonder webcam
 const metDag = f => { if (!morgen3) return f(); const echt = S.now; S.now = { ...echt, day: new Date(Date.parse(echt.today) + 864e5).toISOString().slice(0, 10), min: 600, live: false }; try { return f(); } finally { S.now = echt; } };
@@ -765,7 +765,7 @@ function renderMeer() {
     <p><b>Wanneer het sneeuwt</b> komt van GeoSphere, de Oostenrijkse weerdienst, voor de liftstations boven ${Z.ZICHT.hoog} m in elk gebied: per kwartier voor de komende 3 uur, daarna per uur. De app rekent 1 mm neerslag als 1 cm sneeuw.</p>
     <p><b>Zicht</b> is een inschatting, niemand meet het in meters. Is de lucht op de toppen bijna verzadigd, dan zit je daar waarschijnlijk in de wolken. Op 146 webcambeelden van december 2026 klopte dat bij 9 van de 10, gerekend met gemeten vocht. Hoe goed de verwachting het doet, is nog niet gemeten. Ook sneeuwval telt mee, en langs bos zie je dan meer. Rond de Flying Mozart gaat de webcam voor.</p>
     <p><b>In 3D</b> zie je het tijdstip van de schuif: waar de zon staat, de schaduw van de bergen, hoe hoog de wolken hangen en waar het sneeuwt. De wolkenhoogte rekent de app uit met de luchtvochtigheid die GeoSphere verwacht op 30 plekken tussen 750 en 2.700 m. Dat kan een paar honderd meter schelen, en boven 2.600 m weet hij het niet. Hoeveel wolken er zijn en hoe hoog ze hangen, komt uit gegevens. De vorm van een wolk en de plek waar de zon doorbreekt zijn getekend. Ziet de webcam mist in het dal, dan tekent de app die tot 1.000 m: hoe hoog die echt komt, weet hij niet. Bos staat waar de satelliet bos zag, maar elke boom apart is getekend. De schaduw van bomen zie je wel, maar telt niet mee in de percentages zon. Masten, stoeltjes, paaltjes, ramen van hutten en de breedte van pistes zijn nagebouwd met gangbare maten. Stoeltjes bewegen alleen als de lift vandaag open is.</p>
-    <p><b>Batterij:</b> is de app niet in beeld, dan doet hij niets: geen gps, geen 3D, geen internet. De gps meet kort, tot je lift zeker is, en neemt dan pauze. In 3D staan sneeuw, wolken en stoeltjes stil als je 12 seconden niets aanraakt. 3D kost wel meer stroom dan de pistekaart.</p>
+    <p><b>Batterij:</b> is de app niet in beeld, dan doet hij niets: geen gps, geen 3D, geen internet. De gps gaat alleen aan als je op je plek tikt, meet tot je lift zeker is (hooguit ${GPS.aan / 1000} seconden) en gaat dan uit. Zit je in een andere lift, tik dan opnieuw. In 3D staan sneeuw, wolken en stoeltjes stil als je 12 seconden niets aanraakt. 3D kost wel meer stroom dan de pistekaart.</p>
     <p><b>Hoe de sneeuw ligt</b> meet niemand, het is een schatting. De app houdt per piste van uur tot uur bij hoeveel er viel, dooide en weer aanvroor in de laatste ${Sn.SNEEUW.terug} dagen, met gemeten weer van GeoSphere op 15 plekken en de zon op die piste. Vanaf nu rekent hij door met de verwachting. Hij gaat ervan uit dat elke piste 's avonds gewalst wordt. Bulten verwacht hij waar het steil is en de sneeuw zacht, naarmate de dag vordert. De grenzen zijn gekozen, niet geijkt. Tik je aan hoe het echt is, dan gaat dat ${Sn.SNEEUW.tik / 60} uur voor, en bij Meer zie je hoe vaak de schatting klopte.</p>
     <p><b>De terugweg</b> is gerekend met rustig skiën, ${C.RULES.waitSafe} minuten wachten per lift en sluiting om ${hm(S.tijd.close)}. Vanaf 1 februari draaien de liften een kwartier langer. Sluit een lift eerder, dan staat dat bij de lift zelf: de app weet het niet. Hij begint er pas over als je minder dan ${C.RULES.warn} minuten speling hebt, of als er iets dicht is. Kom je er op ski's niet, dan rekent hij met liften die je volgens snow-space.com ook naar beneden brengen. Hoe vaak een lift dit seizoen dicht stond, houdt LiftRadar bij.</p>
     <p><b>Lawines:</b> deze app is alleen voor geopende pistes. Kijk voor alles daarbuiten op <a href="https://lawine.salzburg.at/en" target="_blank" rel="noopener">het officiële lawinebulletin</a>.</p>
@@ -778,31 +778,29 @@ function naarMij() {
   const p = S.fixes.at(-1); $('plek').setAttribute('aria-busy', zoekMij && S.gps === 'zoekt'); if (!zoekMij || S.tab !== 'kaart' || S.gps === 'zoekt') return; zoekMij = false;
   S.gps === 'aan' && p ? S.laag === 'drie' ? drie?.naar([p.lat, p.lon], 1500) : map.setView(plek([p.lat, p.lon]), 15, { animate: false }) : sheet('Je plek', `<div class="blok">${gpsNote()}</div>`);
 }
-// Na het scherm kost de gps de meeste stroom. Daarom korte metingen: tot je plek zeker is, hooguit 25 s, en dan een pauze. Op de kaart is die korter, en sta je stil dan duurt hij steeds langer.
-// Op de achtergrond, bij Weer en bij Meer staat de gps uit. Kom je terug, dan meet hij meteen.
-const GPS = { aan: 25e3, zoek: 6e4, kaart: 2e4, rust: 45e3, max: 18e4 };                    // in ms, gekozen
-let gpsWil = false, watch = null, gpsKlok = 0, gpsStil = 0, gpsPlek = null;
+// Na het scherm kost de gps de meeste stroom. Daarom meet hij alleen als je erop tikt (gevraagd in december 2026): tot je lift of piste zeker is, hooguit 25 s, en dan gaat hij uit.
+const GPS = { aan: 25e3, zoek: 45e3, stip: 6e5 };                                            // in ms, gekozen. zoek: zo lang als er nog helemaal geen punt is. stip: zo lang blijft je plek op de kaart staan
+let watch = null, gpsKlok = 0, gpsStart = 0, gpsVoor = 0;                                    // gpsVoor: wat je daarvoor zelf koos, mag de gps veranderen
 function gpsUit() { if (watch != null) navigator.geolocation.clearWatch(watch); clearTimeout(gpsKlok); watch = null; gpsKlok = 0; }
-function gpsAan() {
-  gpsUit(); if (!gpsWil || document.hidden || S.tab === 'weer' || S.tab === 'meer') return; gpsKlok = setTimeout(gpsPauze, S.gps === 'zoekt' ? GPS.zoek : GPS.aan);
-  watch = navigator.geolocation.watchPosition(onFix, e => { S.gps = e.code === 1 ? 'geweigerd' : S.gps === 'aan' ? 'aan' : 'zoekt'; if (e.code === 1) { gpsWil = false; gpsUit(); store.set('gps', false); } render(); naarMij(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+const mijnPlek = () => { const p = S.fixes.at(-1); return p && Date.now() - p.t < GPS.stip ? p : null; };
+function gpsKlaar() {
+  const p = S.fixes.at(-1), r = p?.t >= gpsStart ? C.locate(S.net, S.fixes) : null; if (!r && watch != null && Date.now() - gpsStart < GPS.zoek - 500) { gpsKlok = setTimeout(gpsKlaar, GPS.zoek - GPS.aan); return; }
+  gpsUit(); if (!r) S.gps = 'geen'; else if (r.kind === 'buiten' && !S.run && S.loc && !S.loc.manual) S.loc = null;      // wel een plek, maar niet bij een lift of piste: dan klopt de vorige niet meer
+  render(); naarMij();
 }
-function gpsPauze() {
-  const p = S.fixes.at(-1); gpsStil = p && gpsPlek && afst([p.lat, p.lon], gpsPlek) < .025 ? gpsStil + 1 : 0; gpsPlek = p && [p.lat, p.lon];
-  gpsUit(); gpsKlok = setTimeout(gpsAan, S.gps === 'ver' ? GPS.max : Math.min(GPS.max, (S.tab === 'kaart' ? GPS.kaart : GPS.rust) * 2 ** gpsStil));
-}
-const gpsVers = () => { gpsStil = 0; gpsAan(); };
-function startGps() {
+function startGps(voor) {
   if (!navigator.geolocation) { S.gps = 'geweigerd'; render(); return naarMij(); }
-  if (S.gps !== 'aan' || !(Date.now() - S.fixes.at(-1)?.t < 6e4)) S.gps = 'zoekt'; gpsWil = true; gpsVers(); render(); naarMij();
+  gpsUit(); if (S.gps !== 'aan' || !(Date.now() - S.fixes.at(-1)?.t < 6e4)) S.gps = 'zoekt'; gpsStart = Date.now(); if (voor) gpsVoor = gpsStart; gpsKlok = setTimeout(gpsKlaar, GPS.aan);
+  watch = navigator.geolocation.watchPosition(onFix, e => { if (e.code !== 1) return; S.gps = 'geweigerd'; gpsUit(); render(); naarMij(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 }); render(); naarMij();
 }
 function onFix(p) {
-  const { latitude: lat, longitude: lon, accuracy: acc } = p.coords, t = Date.now(); S.fixes.push({ lat, lon, acc, t }); S.fixes = S.fixes.filter(f => t - f.t < 18e4).slice(-40); store.set('gps', true);   // eigen klok: de tijd bij een gps-punt verschilt per browser
+  const { latitude: lat, longitude: lon, accuracy: acc } = p.coords, t = Date.now(); S.fixes.push({ lat, lon, acc, t }); S.fixes = S.fixes.filter(f => t - f.t < 18e4).slice(-40);   // eigen klok: de tijd bij een gps-punt verschilt per browser
   const r = C.locate(S.net, S.fixes), was = JSON.stringify([S.loc?.kind, S.loc?.i, S.loc?.sure, S.gps, S.near]); S.gps = r.kind === 'ver' ? 'ver' : 'aan'; S.near = r.near || [];
-  const held = S.loc?.manual && Date.now() - S.loc.manual < 6e5;
-  if ((r.kind === 'lift' || r.kind === 'piste') && !(held && !(r.sure && r.kind === 'lift')) && !(S.run && !(r.sure && r.kind === 'lift' && r.i !== S.loc?.i))) { if (S.loc?.i !== r.i || S.loc?.kind !== r.kind) { S.run = null; S.more = false; } S.loc = r; }
+  const held = S.loc?.manual > gpsVoor && Date.now() - S.loc.manual < 6e5;
+  if ((r.kind === 'lift' || r.kind === 'piste') && !(held && !(r.sure && r.kind === 'lift')) && !(S.run && !(r.sure && r.kind === 'lift' && r.i !== S.loc?.i))) { if (S.loc?.i !== r.i || S.loc?.kind !== r.kind) { S.run = null; S.more = false; } S.loc = { ...r, om: clock().min }; }
+  if (watch != null && (r.sure && acc < 60 || r.kind === 'ver' && acc < 2000)) return gpsKlaar();
   if (was !== JSON.stringify([S.loc?.kind, S.loc?.i, S.loc?.sure, S.gps, S.near])) render(); else if (S.tab === 'kaart' && S.laag === 'drie') drie?.zetMij([lat, lon]); else if (S.tab === 'kaart' && me) me.setLatLng(plek([lat, lon]));
-  naarMij(); if (watch != null && (r.sure && acc < 60 || r.kind === 'ver' && acc < 2000)) gpsPauze();
+  naarMij();
 }
 
 // ---------- bediening ----------
@@ -814,13 +812,13 @@ function lichtrand() {                                                          
 }
 addEventListener('scroll', lichtrand, { passive: true });
 const keep = () => store.set('sessie', { t: Date.now(), net: S.net?.id, loc: S.loc, run: S.run, doel: S.doel });
-function show(t) { S.tab = t; for (const k in VIEW) $(k).hidden = k !== t; document.querySelectorAll('nav button').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); render(); if (t !== 'kaart') { drie?.uit(); window.scrollTo(0, 0); } if (gpsWil) gpsVers(); }
+function show(t) { S.tab = t; for (const k in VIEW) $(k).hidden = k !== t; document.querySelectorAll('nav button').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); render(); if (t !== 'kaart') { drie?.uit(); window.scrollTo(0, 0); } }
 const toggle = (set, k, key) => { set.has(k) ? set.delete(k) : set.add(k); store.set(key, [...set]); };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.tab) { if (d.tab === 'kaart') { route = kijk = null; hlL?.remove(); hlL = null; } show(d.tab); }
   else if (d.laag) { S.laag = d.laag; store.set('laag', S.laag); renderMap(); opnieuw(); }
-  else if ('gps' in d) { if ($('blad').open) { S.loc = S.run = null; closeSheet(); show('nu'); } startGps(); }
+  else if ('gps' in d) { if ($('blad').open) { S.loc = S.run = null; closeSheet(); show('nu'); } startGps(true); }
   else if ('kies' in d) chooser();
   else if (d.lift) { const i = +d.lift; pickLift(i, S.net.lifts[i].both && d.van != null && +d.van === S.net.lifts[i].s.at(-1)); }
   else if (d.focus) { toggle(S.focus, d.focus, 'focus'); S.more = false; render(); }
@@ -869,14 +867,14 @@ async function start() {
   try { S.net = C.makeNet(await getJson('data/net.json', 30000)); } catch { $('nu').innerHTML = '<h1>Laden mislukt</h1><p>Open de app één keer met internet, daarna werkt hij ook zonder.</p>'; return; }
   // iOS sluit apps op de achtergrond af: pak je plek en afdaling van daarnet weer op
   const last = store.get('sessie', null); if (last && last.net === S.net.id && Date.now() - last.t < 5 * HOUR / 4 && (last.loc?.kind === 'lift' ? S.net.lifts[last.loc.i] : S.net.trails[last.loc?.i])) { S.loc = last.loc; S.run = last.run; S.doel = last.doel ?? null; }
-  recompute(); render(); if (store.get('gps', false)) startGps();
+  recompute(); render();
   refresh(); if (!sunTable(S.now.day)) needTerrain().then(() => { sunTable(S.now.day); render(); });
   // Niet in beeld? Dan doet de app niets: geen gps, geen tekening, geen klok en geen internet
-  let klokje = 0; const tik = () => { if ($('blad').open || S.tab !== 'nu' && S.tab !== 'weer') return; render(); loadCam().then(render); loadLucht().then(n => { if (n) render(); }); loadSneeuw().then(n => { if (n) render(); }); loadStand().then(n => { if (n) { recompute(); render(); } }); };
+  let klokje = 0, zoekt = false; const tik = () => { if ($('blad').open || S.tab !== 'nu' && S.tab !== 'weer') return; render(); loadCam().then(render); loadLucht().then(n => { if (n) render(); }); loadSneeuw().then(n => { if (n) render(); }); loadStand().then(n => { if (n) { recompute(); render(); } }); };
   const wakker = () => { clearInterval(klokje); klokje = document.hidden ? 0 : setInterval(tik, 6e4); }; wakker();
   document.addEventListener('visibilitychange', () => {
-    wakker(); if (document.hidden) { gpsUit(); stil(); drie?.uit(); return; }
-    const d = S.now.day; refresh(); if (gpsWil) gpsVers(); render(); if (S.now.day !== d && !sunTable(S.now.day)) needTerrain().then(render);
+    wakker(); if (document.hidden) { zoekt = watch != null; gpsUit(); stil(); drie?.uit(); return; }
+    const d = S.now.day; refresh(); if (zoekt) startGps(); zoekt = false; render(); if (S.now.day !== d && !sunTable(S.now.day)) needTerrain().then(render);
   });
 }
 window.__pw = S; window.__lift = liftSheet; window.__kaart = () => map; window.__drie = () => drie; window.__plek = p => plek(p);                                           // voor de schermtest

@@ -40,7 +40,7 @@ Statische web-app (HTML, CSS, ES-modules, geen buildstap), gemaakt voor de iPhon
 
 ## Batterij
 - Niet in beeld (`document.hidden`): geen gps, geen 3D, geen klok, geen internet. Alles gaat uit in `visibilitychange` in `start()`. Voeg je iets toe dat doorloopt, zet het daar dan ook uit.
-- Gps (`GPS` in `js/app.js`): korte metingen tot je lift of piste zeker is, hooguit 25 s, dan 20 s pauze op de kaart en 45 s op Nu. Sta je stil, dan steeds langer, tot 3 minuten. Bij Weer en Meer uit.
+- Gps (`GPS` in `js/app.js`): alleen als de gebruiker erop tikt (gevraagd op 27-12-2026), op Nu naast "Wijzig" of op de kaart. Meet tot je lift of piste zeker is, hooguit 25 s, en gaat dan uit. Het tijdstip staat erbij. Start nooit vanzelf, ook niet na herstarten of bij terugkomen.
 - 3D: na één aanraking ongeveer 240 beelden en dan stil. Dat waren er ongeveer 1.800: 30 per seconde (gemeten over 25 s), een minuut lang. Wat het op een iPhone aan batterij scheelt, is niet gemeten.
 - Deel 20 van de schermtest controleert dit.
 
