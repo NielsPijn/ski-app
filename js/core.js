@@ -13,6 +13,7 @@ export const RULES = {
   ski: 4.5, skiSlow: 3.2,                                   // m/s, gemiddeld inclusief korte stops
   wait: 2, waitSafe: 6,                                     // min per lift: routes en veilige terugweg
   warn: 30,                                                 // pas over de terugweg beginnen onder deze speling (min)
+  dal: 1100, dorp: 500,                                     // onder 1.100 m is het dal, en een lift binnen 500 m van een dorp hoort erbij: gekozen
 };
 
 // Wanneer sluiten de liften, en tot hoe laat mag je in het dal aankomen? Vanaf 1 februari draaien de liften een kwartier langer, bij Snow Space en bij de Shuttleberg.
@@ -290,7 +291,7 @@ export function hutClosed(h, day) {
 }
 // Hoe kom je bij elke hut, vanaf waar je nu bent?
 export function lunch(net, start, c, { max = 60 } = {}) {
-  const cost = gentle(net), P = paths(net, [start], c, { cost }), r = [];
+  const cost = gentle(net), P = paths(net, [start].flat(), c, { cost }), r = [];
   net.huts.forEach((h, i) => {
     let w = Infinity, m = Infinity, end = null, part = null, tot = null;
     for (const k of h.t) {                                     // alle pistes langs de hut: één open piste is genoeg
@@ -308,9 +309,10 @@ export function lunch(net, start, c, { max = 60 } = {}) {
   return r;
 }
 // De route naar één hut, tot aan de hut: van de laatste piste telt alleen het stuk erboven. null = geen open route.
-export function naarHut(net, start, c, i) {
+// start: één punt, of meer als je nog in het dal bent. voor: de lift waar je in zit of zo in stapt, die staat dan als eerste stap in de route.
+export function naarHut(net, start, c, i, voor = []) {
   const x = lunch({ ...net, huts: [net.huts[i]] }, start, c, { max: 600 })[0]; if (!x) return null;
-  const tot = x.last != null && x.tot.len >= 30 ? { i: x.last, ...x.tot } : null, p = tot ? [...x.path, { t: 'p', i: x.last }] : x.path, st = steps(net, p), l = st.at(-1);
+  const tot = x.last != null && x.tot.len >= 30 ? { i: x.last, ...x.tot } : null, p = [...voor, ...x.path, ...tot ? [{ t: 'p', i: x.last }] : []], st = steps(net, p), l = st.at(-1);
   if (tot && l?.ids?.at(-1) === tot.i) l.len -= net.trails[tot.i].len - tot.len;
   return { p, st, tot, min: x.min, eind: x.last != null ? net.trails[x.last].b : net.huts[i].n };
 }
@@ -350,5 +352,13 @@ export function locate(net, fixes) {
   if (lifts[0].d < tol) return { kind: 'lift', i: lifts[0].i, sure: false, f: lifts[0].f, near };
   if (trails[0].d < 120) return { kind: 'piste', i: trails[0].i, sure: false, near };
   return { kind: 'buiten', near };
+}
+// Nog niet op de berg: met welke liften kom je vanuit een dorp omhoog? Geen sleepliften, die zijn in het dal om te oefenen.
+export const dalLiften = (net, nm) => net.lifts.map((l, i) => i).filter(i => { const l = net.lifts[i], a = net.nodes[l.s[0]]; return l.ty !== 'sleep' && a[2] < RULES.dal && net.base[nm].some(b => dist(a, net.nodes[b]) < RULES.dorp); });
+// Een plek naast de pistes: het dichtstbijzijnde dalstation, met wat daar vlakbij ligt. null als je hoger op de berg bent.
+export function bijDal(net, p) {
+  const n = net.nodes.reduce((a, b) => dist(p, b) < dist(p, a) ? b : a); if (n[2] >= RULES.dal) return null;
+  const A = net.lifts.map((l, i) => ({ i, d: dist(p, net.nodes[l.s[0]]), a: net.nodes[l.s[0]] })).filter(x => x.a[2] < RULES.dal && net.lifts[x.i].ty !== 'sleep').sort((a, b) => a.d - b.d), l = A.filter(x => dist(x.a, A[0].a) < RULES.dorp).map(x => x.i);
+  return { nm: Object.keys(net.base).find(b => dalLiften(net, b).includes(l[0])) ?? null, l };
 }
 export const startOf = (net, loc) => loc.kind === 'lift' ? (loc.back ? net.lifts[loc.i].s[0] : net.lifts[loc.i].s.at(-1)) : loc.kind === 'piste' ? net.trails[loc.i].b : loc.n;

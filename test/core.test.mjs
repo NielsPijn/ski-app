@@ -125,6 +125,15 @@ test('naar een hut: elke stap sluit aan, en de laatste piste telt tot aan de hut
   log(`${n} routes, ${geknipt} houden halverwege een piste op`); assert(n > 120 && geknipt > 20);
   assert.equal(C.naarHut(net, net.lifts[L('Buchaubahn')].s.at(-1), ctx({ trail: openAll.trail, lift: net.lifts.map(l => l.nm === 'G-Link' ? 'closed' : 'open') }, 660), net.huts.indexOf(H('Wagrainerhaus'))), null, 'zonder G-Link geen verzonnen weg');
 });
+test('nog in het dal: elke route naar een hut begint met een lift', () => {
+  const c = ctx(openAll, 600), nmn = b => C.dalLiften(net, b).map(i => net.lifts[i].nm), vind = (la, lo) => { const d = C.bijDal(net, [la, lo]); return d && [d.nm, ...d.l.map(i => net.lifts[i].nm)]; }; let n = 0;
+  assert.deepEqual(nmn('Alpendorf').sort(), ['Gernkogelbahn', 'Gondel Alpendorf']); assert.deepEqual(nmn('Flachau').sort(), ['Achterjet', 'Spacejet 1', 'Starjet 1']); assert.deepEqual(nmn('Kleinarl'), ['Champion Shuttle']);
+  for (const b of Object.keys(net.base)) { const van = C.dalLiften(net, b).map(i => net.lifts[i].s[0]); net.huts.forEach((h, i) => { if (h.bar) return; const x = C.naarHut(net, van, c, i); if (!x) return; if (x.p.length && x.min > 3) { n++; assert.equal(x.p.find(e => e.t !== 'w').t, 'l', `${b} ${h.nm}`); assert(C.dalLiften(net, b).includes(x.p.find(e => e.t === 'l').i)); } }); }
+  log(`${n} routes vanuit een dal`); assert(n > 250);      // de rest ligt beneden naast de lift
+  assert.deepEqual(vind(47.3222, 13.1905).slice(0, 2), ['Alpendorf', 'Gondel Alpendorf'], 'een paar honderd meter van de gondel'); assert.equal(vind(47.3275, 13.2385)[1], 'Buchaubahn'); assert.equal(vind(...net.lifts[L('Flying Mozart 2')].g.at(-1).slice(0, 2)), null, 'boven op de berg is niet het dal');
+  const v = L('Buchaubahn'), e = net.out[net.lifts[v].s[0]].find(e => e.t === 'l' && e.i === v), i = net.huts.indexOf(H('Wagrainerhaus')), x = C.naarHut(net, net.lifts[v].s.at(-1), c, i, [e]), y = C.naarHut(net, net.lifts[v].s.at(-1), c, i);
+  assert.equal(x.st[0].nm, 'Buchaubahn', 'de lift die je koos is de eerste stap'); assert.equal(x.st.length, y.st.length + 1); assert.equal(x.min, y.min);
+});
 test('hutten zoeken: op naam, plaats en gerecht, zonder accenten, en geen bars', () => {
   const over = h => [h.svc, h.eten], z = q => C.zoekHutten(net, q, over).map(i => net.huts[i].nm); assert.equal(z('').length, net.huts.filter(h => !h.bar).length); assert(z('KUHBERG').some(n => n.startsWith('Kühberg'))); assert(z('grossunterberg').length === 1); assert(z('pizza eigen').includes('Buchauhütte')); assert.deepEqual(z('sushi'), []); assert.deepEqual(z('fliegenpilz'), []);
 });
